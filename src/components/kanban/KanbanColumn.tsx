@@ -2,6 +2,7 @@
 
 import React from "react";
 import { TurnoActivo } from "@/types/lavadero";
+import { EstimacionTurnoIndividual } from "@/lib/estimacionEspera";
 import { KanbanCard } from "@/components/kanban/KanbanCard";
 
 interface KanbanColumnProps {
@@ -10,11 +11,13 @@ interface KanbanColumnProps {
   colorAcento: "amber" | "blue" | "sky" | "neonGreen";
   icono: React.ReactNode;
   turnos: TurnoActivo[];
+  estimacionesPorTurno?: Record<string, EstimacionTurnoIndividual>;
   emptyText: string;
   onConfirmarRecepcion: (turno: TurnoActivo) => Promise<void>;
   onPasarALavado: (turno: TurnoActivo) => Promise<void>;
   onMarcarListo: (turno: TurnoActivo) => Promise<void>;
   onEntregar: (turno: TurnoActivo) => Promise<void>;
+  onCancelar?: (turno: TurnoActivo) => Promise<void>;
 }
 
 const estilosColumna = {
@@ -46,11 +49,13 @@ export function KanbanColumn({
   colorAcento,
   icono,
   turnos,
+  estimacionesPorTurno,
   emptyText,
   onConfirmarRecepcion,
   onPasarALavado,
   onMarcarListo,
   onEntregar,
+  onCancelar,
 }: KanbanColumnProps) {
   const estilo = estilosColumna[colorAcento];
 
@@ -92,10 +97,12 @@ export function KanbanColumn({
             <KanbanCard
               key={turno.id}
               turno={turno}
+              estimacion={estimacionesPorTurno?.[turno.id]}
               onConfirmarRecepcion={onConfirmarRecepcion}
               onPasarALavado={onPasarALavado}
               onMarcarListo={onMarcarListo}
               onEntregar={onEntregar}
+              onCancelar={onCancelar}
             />
           ))
         )}

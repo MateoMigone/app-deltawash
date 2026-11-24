@@ -1,6 +1,11 @@
 import { Timestamp } from "firebase/firestore";
 
-export type EstadoTurno = "pendiente_llave" | "espera" | "lavado" | "listo";
+export type EstadoTurno =
+  | "pendiente_llave"
+  | "espera"
+  | "lavado"
+  | "listo"
+  | "cancelado";
 
 export interface TurnoActivo {
   id: string;
@@ -8,6 +13,7 @@ export interface TurnoActivo {
   telefono?: string; // Opcional (WhatsApp)
   estado: EstadoTurno;
   creadoEn: Timestamp | null;
+  iniciadoLavadoEn?: Timestamp | null;
 }
 
 export interface HistorialLavado extends TurnoActivo {
@@ -16,5 +22,6 @@ export interface HistorialLavado extends TurnoActivo {
 
 export interface ConfiguracionGlobal {
   semaforo_publico_activo: boolean;
-  minutos_promedio_por_auto: number;
+  minutos_promedio_por_auto: number; // Tiempo promedio de lavado (default: 35 min)
+  capacidad_simultanea: number; // Capacidad de puestos de lavado simultáneos (default: 4)
 }

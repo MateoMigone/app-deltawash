@@ -17,17 +17,29 @@ import {
   Lock,
   Mail,
   Activity,
+  SlidersHorizontal,
 } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import {
   suscribirTurnosActivos,
   suscribirConfiguracionGlobal,
+  confirmarRecepcionLlave,
   cambiarEstadoTurno,
   marcarTurnoListo,
+  cancelarTurno,
   entregarTurno,
+  normalizarColaEnFirestore,
   actualizarSemaforoPublico,
+  actualizarParametrosEstimacion,
   CONFIGURACION_POR_DEFECTO,
 } from "@/services/lavaderoService";
+import {
+  calcularEstimacionGeneralLavadero,
+  calcularEstimacionParaTurno,
+  EstimacionTurnoIndividual,
+  formatearMinutosDecimal,
+  obtenerColaNormalizada,
+} from "@/lib/estimacionEspera";
 import { ConfiguracionGlobal, TurnoActivo } from "@/types/lavadero";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -50,6 +62,15 @@ export default function AdminKanbanPage() {
   );
   const [actualizandoSemaforo, setActualizandoSemaforo] = useState(false);
 
+  // Controles editables de Capacidad y Tiempo Promedio de Lavado
+  const [tiempoPromedioInput, setTiempoPromedioInput] = useState<number>(
+    CONFIGURACION_POR_DEFECTO.minutos_promedio_por_auto
+  );
+  const [capacidadInput, setCapacidadInput] = useState<number>(
+    CONFIGURACION_POR_DEFECTO.capacidad_simultanea
+  );
+  const [guardandoParametros, setGuardandoParametros] = useState(false);
+
   // 1. Verificar sesión de Firebase Auth
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
@@ -69,6 +90,8 @@ export default function AdminKanbanPage() {
 
     const unsubConfig = suscribirConfiguracionGlobal((data) => {
       setConfig(data);
+      setTiempoPromedioInput(data.minutos_promedio_por_auto);
+      setCapacidadInput(data.capacidad_simultanea);
     });
 
     return () => {
@@ -76,6 +99,22 @@ export default function AdminKanbanPage() {
       unsubConfig();
     };
   }, [usuario]);
+
+  // 3. Garantizar que no existan vehículos en "espera" mientras haya puestos de lavado libres (Sección 7)
+  useEffect(() => {
+    if (!usuario || turnos.length === 0) return;
+
+    const { turnosParaPromoverALavado } = obtenerColaNormalizada(
+      turnos,
+      config.capacidad_simultanea
+    );
+
+    if (turnosParaPromoverALavado.length > 0) {
+      normalizarColaEnFirestore(turnos, config.capacidad_simultanea).catch(
+        (err) => console.error("Error al normalizar cola FIFO:", err)
+      );
+    }
+  }, [usuario, turnos, config.capacidad_simultanea]);
 
   // Handler de Login
   const handleLogin = async (e: React.FormEvent) => {
@@ -110,9 +149,26 @@ export default function AdminKanbanPage() {
     }
   };
 
-  // Handlers de transición de las 4 columnas Kanban
+  // Handler para guardar cambios en Capacidad Simultánea o Tiempo Promedio de Lavado
+  const handleGuardarParametros = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setGuardandoParametros(true);
+      await actualizarParametrosEstimacion(tiempoPromedioInput, capacidadInput);
+    } catch (err) {
+      console.error("Error al actualizar parámetros de estimación:", err);
+    } finally {
+      setGuardandoParametros(false);
+    }
+  };
+
+  // Handlers de transición de las 4 columnas Kanban (con promoción automática FIFO)
   const handleConfirmarRecepcion = async (turno: TurnoActivo) => {
-    await cambiarEstadoTurno(turno.id, "espera");
+    await confirmarRecepcionLlave(
+      turno.id,
+      turnos,
+      config.capacidad_simultanea
+    );
   };
 
   const handlePasarALavado = async (turno: TurnoActivo) => {
@@ -120,7 +176,11 @@ export default function AdminKanbanPage() {
   };
 
   const handleMarcarListo = async (turno: TurnoActivo) => {
-    await marcarTurnoListo(turno);
+    await marcarTurnoListo(turno, turnos, config.capacidad_simultanea);
+  };
+
+  const handleCancelar = async (turno: TurnoActivo) => {
+    await cancelarTurno(turno, turnos, config.capacidad_simultanea);
   };
 
   const handleEntregar = async (turno: TurnoActivo) => {
@@ -195,24 +255,37 @@ export default function AdminKanbanPage() {
     );
   }
 
-  // Agrupación de turnos según las 4 columnas
+  // Agrupación de turnos según las 4 columnas (excluyendo cancelados)
   const pendientesLlave = turnos.filter((t) => t.estado === "pendiente_llave");
   const enEspera = turnos.filter((t) => t.estado === "espera");
   const enProceso = turnos.filter((t) => t.estado === "lavado");
   const listosParaRetirar = turnos.filter((t) => t.estado === "listo");
 
-  const autosCalculoDemora =
-    pendientesLlave.length + enEspera.length + enProceso.length;
-  const demoraActualMinutos =
-    autosCalculoDemora * (config.minutos_promedio_por_auto || 12);
+  // Estimación general del lavadero para un próximo ingreso (modelo de capacidad simultánea)
+  const estimacionGeneral = calcularEstimacionGeneralLavadero(
+    turnos,
+    config.capacidad_simultanea,
+    config.minutos_promedio_por_auto
+  );
+
+  // Mapa de estimaciones individuales por vehículo para mostrar en las tarjetas Kanban
+  const estimacionesPorTurno: Record<string, EstimacionTurnoIndividual> = {};
+  for (const t of turnos) {
+    estimacionesPorTurno[t.id] = calcularEstimacionParaTurno(
+      t,
+      turnos,
+      config.capacidad_simultanea,
+      config.minutos_promedio_por_auto
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* Header Superior (Desktop-First) */}
-      <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-6 py-4">
+      <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-6 py-4 space-y-3">
         <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          {/* Identidad + Resumen rápido de demora */}
-          <div className="flex items-center gap-6">
+          {/* Identidad + Resumen rápido de capacidad y demora */}
+          <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-md shadow-blue-600/30">
                 <Car className="w-5 h-5 text-white" />
@@ -222,24 +295,46 @@ export default function AdminKanbanPage() {
                   DELTAWASH • CAJA
                 </h1>
                 <span className="text-xs text-slate-400">
-                  Tablero Kanban en Tiempo Real
+                  Tablero Kanban en Tiempo Real (FIFO)
                 </span>
               </div>
             </div>
 
-            <div className="hidden md:flex items-center gap-2 bg-slate-800/70 border border-slate-700/70 px-3.5 py-1.5 rounded-xl text-xs">
-              <Activity className="w-4 h-4 text-blue-400" />
+            {/* Indicadores del nuevo modelo de estimación */}
+            <div className="flex flex-wrap items-center gap-2.5 bg-slate-800/70 border border-slate-700/70 px-3.5 py-2 rounded-xl text-xs">
+              <Activity className="w-4 h-4 text-blue-400 shrink-0" />
               <span className="text-slate-300">
-                Demora calculada:{" "}
+                En lavado:{" "}
                 <strong className="text-white">
-                  {demoraActualMinutos} min
-                </strong>{" "}
-                ({autosCalculoDemora} autos activos)
+                  {estimacionGeneral.autosEnLavado}/
+                  {estimacionGeneral.capacidad}
+                </strong>
+              </span>
+              <span className="text-slate-600">•</span>
+              <span className="text-slate-300">
+                En cola:{" "}
+                <strong className="text-amber-300">
+                  {estimacionGeneral.autosEnCola}
+                </strong>
+              </span>
+              <span className="text-slate-600">•</span>
+              <span className="text-slate-300">
+                Espera nuevo:{" "}
+                <strong className="text-emerald-400">
+                  {formatearMinutosDecimal(estimacionGeneral.esperaMinutos)} min
+                </strong>
+              </span>
+              <span className="text-slate-600">•</span>
+              <span className="text-slate-300">
+                Total nuevo:{" "}
+                <strong className="text-white">
+                  {formatearMinutosDecimal(estimacionGeneral.totalMinutos)} min
+                </strong>
               </span>
             </div>
           </div>
 
-          {/* Feature de Negocio: Toggle Switch para semaforo_publico_activo + Cerrar Sesión */}
+          {/* Toggle Switch para semaforo_publico_activo + Cerrar Sesión */}
           <div className="flex items-center gap-5">
             <div className="bg-slate-950/80 border border-slate-800 px-4 py-2 rounded-2xl">
               <ToggleSwitch
@@ -265,6 +360,62 @@ export default function AdminKanbanPage() {
             </Button>
           </div>
         </div>
+
+        {/* Barra de parámetros configurables (Capacidad simultánea y Tiempo promedio de lavado) */}
+        <div className="max-w-[1600px] mx-auto pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-slate-400">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
+            <span>
+              Parámetros del modelo: liberación estimada cada{" "}
+              <strong className="text-slate-200">
+                {formatearMinutosDecimal(estimacionGeneral.intervaloLiberacion)}{" "}
+                min
+              </strong>{" "}
+              ({estimacionGeneral.tiempoPromedioLavado} min /{" "}
+              {estimacionGeneral.capacidad} puestos)
+            </span>
+          </div>
+
+          <form
+            onSubmit={handleGuardarParametros}
+            className="flex flex-wrap items-center gap-3"
+          >
+            <label className="flex items-center gap-1.5 text-slate-300">
+              <span>Capacidad simultánea:</span>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={capacidadInput}
+                onChange={(e) => setCapacidadInput(Number(e.target.value))}
+                suppressHydrationWarning
+                className="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-center font-bold text-white focus:border-blue-500 focus:outline-none"
+              />
+            </label>
+
+            <label className="flex items-center gap-1.5 text-slate-300">
+              <span>Promedio lavado (min):</span>
+              <input
+                type="number"
+                min={1}
+                max={240}
+                value={tiempoPromedioInput}
+                onChange={(e) => setTiempoPromedioInput(Number(e.target.value))}
+                suppressHydrationWarning
+                className="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-center font-bold text-white focus:border-blue-500 focus:outline-none"
+              />
+            </label>
+
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              isLoading={guardandoParametros}
+            >
+              Actualizar parámetros
+            </Button>
+          </form>
+        </div>
       </header>
 
       {/* Tablero Kanban de 4 Columnas */}
@@ -273,43 +424,49 @@ export default function AdminKanbanPage() {
           {/* Columna 1: Pendiente de Llave */}
           <KanbanColumn
             titulo="Pendiente de Llave"
-            subtitulo="Escaneó QR • Falta llave física"
+            subtitulo="Escaneó QR • No suma espera aún"
             colorAcento="amber"
             icono={<KeyRound className="w-5 h-5" />}
             turnos={pendientesLlave}
+            estimacionesPorTurno={estimacionesPorTurno}
             emptyText="No hay autos pendientes de entregar llave"
             onConfirmarRecepcion={handleConfirmarRecepcion}
             onPasarALavado={handlePasarALavado}
             onMarcarListo={handleMarcarListo}
             onEntregar={handleEntregar}
+            onCancelar={handleCancelar}
           />
 
           {/* Columna 2: En Espera */}
           <KanbanColumn
             titulo="En Espera"
-            subtitulo="Llave en caja • Listos para lavar"
+            subtitulo="Llave en caja • Cola FIFO"
             colorAcento="blue"
             icono={<Clock className="w-5 h-5" />}
             turnos={enEspera}
+            estimacionesPorTurno={estimacionesPorTurno}
             emptyText="No hay vehículos en fila de espera"
             onConfirmarRecepcion={handleConfirmarRecepcion}
             onPasarALavado={handlePasarALavado}
             onMarcarListo={handleMarcarListo}
             onEntregar={handleEntregar}
+            onCancelar={handleCancelar}
           />
 
           {/* Columna 3: En Proceso */}
           <KanbanColumn
             titulo="En Proceso"
-            subtitulo="Autos actualmente en pista"
+            subtitulo={`Autos en pista (${enProceso.length}/${config.capacidad_simultanea} puestos)`}
             colorAcento="sky"
             icono={<Droplets className="w-5 h-5" />}
             turnos={enProceso}
+            estimacionesPorTurno={estimacionesPorTurno}
             emptyText="Ningún auto en pista de lavado"
             onConfirmarRecepcion={handleConfirmarRecepcion}
             onPasarALavado={handlePasarALavado}
             onMarcarListo={handleMarcarListo}
             onEntregar={handleEntregar}
+            onCancelar={handleCancelar}
           />
 
           {/* Columna 4: Listos para Retirar */}
@@ -319,6 +476,7 @@ export default function AdminKanbanPage() {
             colorAcento="neonGreen"
             icono={<CheckCircle2 className="w-5 h-5" />}
             turnos={listosParaRetirar}
+            estimacionesPorTurno={estimacionesPorTurno}
             emptyText="No hay autos pendientes de entrega"
             onConfirmarRecepcion={handleConfirmarRecepcion}
             onPasarALavado={handlePasarALavado}

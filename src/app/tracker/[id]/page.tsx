@@ -10,17 +10,29 @@ import {
   KeyRound,
   Car,
   Sparkles,
+  Users,
+  Timer,
 } from "lucide-react";
 import {
   suscribirTurnoPorId,
   suscribirTurnosActivos,
+  suscribirConfiguracionGlobal,
+  CONFIGURACION_POR_DEFECTO,
 } from "@/services/lavaderoService";
+import {
+  calcularEstimacionParaTurno,
+  formatearMinutosDecimal,
+} from "@/lib/estimacionEspera";
 import {
   guardarTurnoLocal,
   limpiarTurnoLocal,
   obtenerTurnoLocal,
 } from "@/lib/turnoStorage";
-import { EstadoTurno, TurnoActivo } from "@/types/lavadero";
+import {
+  ConfiguracionGlobal,
+  EstadoTurno,
+  TurnoActivo,
+} from "@/types/lavadero";
 
 export default function TrackerPage() {
   const params = useParams<{ id: string }>();
@@ -28,6 +40,9 @@ export default function TrackerPage() {
 
   const [turno, setTurno] = useState<TurnoActivo | null>(null);
   const [turnosActivos, setTurnosActivos] = useState<TurnoActivo[]>([]);
+  const [config, setConfig] = useState<ConfiguracionGlobal>(
+    CONFIGURACION_POR_DEFECTO
+  );
   const [cargando, setCargando] = useState(true);
   const estadoAnteriorRef = useRef<EstadoTurno | null>(null);
 
@@ -58,7 +73,7 @@ export default function TrackerPage() {
 
           estadoAnteriorRef.current = data.estado;
         } else {
-          // Si el turno ya fue entregado y eliminado de turnos_activos, limpiar localStorage
+          // Si el turno ya fue entregado o cancelado y eliminado de turnos_activos, limpiar localStorage
           if (obtenerTurnoLocal()?.id === turnoId) {
             limpiarTurnoLocal();
           }
@@ -73,28 +88,22 @@ export default function TrackerPage() {
       }
     );
 
-    // 2. Escucha en tiempo real de la fila activa para calcular la posición exacta
+    // 2. Escucha en tiempo real de la fila activa para calcular la posición y espera
     const unsubFila = suscribirTurnosActivos((lista) => {
       setTurnosActivos(lista);
+    });
+
+    // 3. Escucha en tiempo real de los parámetros de configuración (capacidad y promedio de lavado)
+    const unsubConfig = suscribirConfiguracionGlobal((cfg) => {
+      setConfig(cfg);
     });
 
     return () => {
       unsubTurno();
       unsubFila();
+      unsubConfig();
     };
   }, [turnoId]);
-
-  // Calcular "Turnos por delante":
-  // Autos activos (excluyendo los que ya están "listo") que ingresaron antes que el auto actual
-  const calcularTurnosPorDelante = (): number => {
-    if (!turno) return 0;
-
-    const filaActiva = turnosActivos.filter((t) => t.estado !== "listo");
-    const indiceActual = filaActiva.findIndex((t) => t.id === turno.id);
-
-    if (indiceActual === -1) return 0;
-    return indiceActual;
-  };
 
   if (cargando) {
     return (
@@ -107,7 +116,7 @@ export default function TrackerPage() {
     );
   }
 
-  // Si el documento ya no existe en turnos_activos (por ej. ya fue marcado como "Entregado")
+  // Si el documento ya no existe en turnos_activos (por ej. ya fue marcado como "Entregado" o "Cancelado")
   if (!turno) {
     return (
       <main className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto">
@@ -125,15 +134,22 @@ export default function TrackerPage() {
     );
   }
 
-  const turnosPorDelante = calcularTurnosPorDelante();
+  // Cálculo centralizado de espera, tiempo total y posición FIFO para este turno
+  const estimacion = calcularEstimacionParaTurno(
+    turno,
+    turnosActivos,
+    config.capacidad_simultanea,
+    config.minutos_promedio_por_auto
+  );
+
   const enFila =
-    turno.estado === "pendiente_llave" || turno.estado === "espera";
-  const enLavado = turno.estado === "lavado";
-  const estaListo = turno.estado === "listo";
-  const mostrarPromoCafeteria =
     turno.estado === "pendiente_llave" ||
-    turno.estado === "espera" ||
-    turno.estado === "lavado";
+    (turno.estado === "espera" && estimacion.estadoEfectivo !== "lavado");
+  const enLavado =
+    turno.estado === "lavado" ||
+    (turno.estado === "espera" && estimacion.estadoEfectivo === "lavado");
+  const estaListo = turno.estado === "listo";
+  const mostrarPromoCafeteria = !estaListo;
 
   // Configuración visual dinámica de pantalla completa según estado
   const temaPantalla = enFila
@@ -183,17 +199,17 @@ export default function TrackerPage() {
         </header>
 
         {/* Bloque central de estado */}
-        <section className="my-auto py-6 text-center space-y-6">
+        <section className="my-auto py-4 text-center space-y-5">
           {/* Ícono animado según estado */}
           <div className="flex justify-center">
             <div
-              className={`w-24 h-24 rounded-3xl border flex items-center justify-center shadow-lg ${temaPantalla.cardBg}`}
+              className={`w-20 h-20 rounded-3xl border flex items-center justify-center shadow-lg ${temaPantalla.cardBg}`}
             >
-              {enFila && <Clock className="w-12 h-12 stroke-[2.2]" />}
+              {enFila && <Clock className="w-10 h-10 stroke-[2.2]" />}
               {enLavado && (
-                <Droplets className="w-12 h-12 stroke-[2.2] animate-bounce" />
+                <Droplets className="w-10 h-10 stroke-[2.2] animate-bounce" />
               )}
-              {estaListo && <CheckCircle2 className="w-12 h-12 stroke-[2.5]" />}
+              {estaListo && <CheckCircle2 className="w-10 h-10 stroke-[2.5]" />}
             </div>
           </div>
 
@@ -203,11 +219,22 @@ export default function TrackerPage() {
             {temaPantalla.etiquetaEstado}
           </div>
 
-          {/* Texto principal requerido por especificación */}
+          {/* Texto principal y desglose de estimación según estado */}
           {enFila && (
             <div className="space-y-4">
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
-                Tu auto está en fila. Turnos por delante: {turnosPorDelante}
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
+                {turno.estado === "pendiente_llave" ? (
+                  estimacion.hayCapacidadDisponible ? (
+                    "¡Hay puesto libre! Entregá tu llave para iniciar ya."
+                  ) : (
+                    `Tu auto está registrado. Vehículos en espera antes: ${estimacion.vehiculosEsperandoAntes}`
+                  )
+                ) : (
+                  <>
+                    Tu auto está en fila. Turnos por delante:{" "}
+                    {estimacion.vehiculosEsperandoAntes}
+                  </>
+                )}
               </h1>
 
               {turno.estado === "pendiente_llave" && (
@@ -218,18 +245,119 @@ export default function TrackerPage() {
                   </span>
                 </div>
               )}
+
+              {/* Tarjetas diferenciadas: Tiempo de Espera vs Tiempo Total (Sección 10) */}
+              <div className="grid grid-cols-2 gap-3 text-left pt-1">
+                <div
+                  className={`rounded-2xl p-3.5 border ${temaPantalla.cardBg}`}
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider opacity-80">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Espera p/ iniciar</span>
+                  </div>
+                  <div className="text-2xl font-black mt-1">
+                    {estimacion.esperaMinutos === 0
+                      ? "0 min"
+                      : `~${estimacion.esperaMinutosRedondeado} min`}
+                  </div>
+                  <div className="text-[11px] font-bold opacity-75">
+                    ({formatearMinutosDecimal(estimacion.esperaMinutos)} min
+                    est.)
+                  </div>
+                </div>
+
+                <div
+                  className={`rounded-2xl p-3.5 border ${temaPantalla.cardBg}`}
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider opacity-80">
+                    <Timer className="w-3.5 h-3.5" />
+                    <span>Total hasta retirar</span>
+                  </div>
+                  <div className="text-2xl font-black mt-1">
+                    ~{estimacion.totalMinutosRedondeado} min
+                  </div>
+                  <div className="text-[11px] font-bold opacity-75">
+                    ({formatearMinutosDecimal(estimacion.totalMinutos)} min
+                    est.)
+                  </div>
+                </div>
+              </div>
+
+              {/* Resumen de posición y estado de pista (Sección 10) */}
+              <div
+                className={`rounded-2xl p-3 border text-xs font-bold flex items-center justify-around ${temaPantalla.cardBg}`}
+              >
+                <div>
+                  <span className="opacity-75 block text-[10px] uppercase">
+                    Posición en cola
+                  </span>
+                  <span className="text-sm font-black">
+                    {estimacion.posicionEnCola > 0
+                      ? `#${estimacion.posicionEnCola}`
+                      : "Inmediato"}
+                  </span>
+                </div>
+                <div className="h-6 w-px bg-current/20" />
+                <div>
+                  <span className="opacity-75 block text-[10px] uppercase">
+                    En lavado
+                  </span>
+                  <span className="text-sm font-black">
+                    {estimacion.autosEnLavado} / {estimacion.capacidad}
+                  </span>
+                </div>
+                <div className="h-6 w-px bg-current/20" />
+                <div>
+                  <span className="opacity-75 block text-[10px] uppercase">
+                    En espera
+                  </span>
+                  <span className="text-sm font-black">
+                    {estimacion.autosEnCola}
+                  </span>
+                </div>
+              </div>
             </div>
           )}
 
           {enLavado && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
                 ¡Ya empezamos! Tu auto está siendo lavado.
               </h1>
               <p className="text-sm opacity-90 font-medium">
-                La pantalla cambiará automáticamente cuando esté listo para
-                retirar.
+                Duración promedio estimada del lavado:{" "}
+                <strong>{estimacion.tiempoPromedioLavado} minutos</strong>.
               </p>
+
+              {/* Estado de pista en vivo */}
+              <div
+                className={`rounded-2xl p-3.5 border text-xs font-bold flex items-center justify-around ${temaPantalla.cardBg}`}
+              >
+                <div className="flex items-center gap-2">
+                  <Droplets className="w-4 h-4" />
+                  <div className="text-left">
+                    <span className="opacity-75 block text-[10px] uppercase">
+                      Puestos activos
+                    </span>
+                    <span className="text-sm font-black">
+                      {estimacion.autosEnLavado} / {estimacion.capacidad} en
+                      lavado
+                    </span>
+                  </div>
+                </div>
+                <div className="h-6 w-px bg-current/20" />
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4" />
+                  <div className="text-left">
+                    <span className="opacity-75 block text-[10px] uppercase">
+                      Fila detrás
+                    </span>
+                    <span className="text-sm font-black">
+                      {estimacion.autosEnCola} en espera
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -265,7 +393,7 @@ export default function TrackerPage() {
           )}
 
           <p className="text-center text-xs font-semibold opacity-75">
-            Actualización automática en tiempo real • No cierres esta pestaña
+            Estimación orientativa en tiempo real • No cierres esta pestaña
           </p>
         </footer>
       </div>

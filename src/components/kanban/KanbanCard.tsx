@@ -8,26 +8,37 @@ import {
   PackageCheck,
   Phone,
   Clock,
+  XCircle,
+  Timer,
 } from "lucide-react";
 import { TurnoActivo } from "@/types/lavadero";
+import {
+  EstimacionTurnoIndividual,
+  formatearMinutosDecimal,
+} from "@/lib/estimacionEspera";
 import { Button } from "@/components/ui/Button";
 
 interface KanbanCardProps {
   turno: TurnoActivo;
+  estimacion?: EstimacionTurnoIndividual;
   onConfirmarRecepcion: (turno: TurnoActivo) => Promise<void>;
   onPasarALavado: (turno: TurnoActivo) => Promise<void>;
   onMarcarListo: (turno: TurnoActivo) => Promise<void>;
   onEntregar: (turno: TurnoActivo) => Promise<void>;
+  onCancelar?: (turno: TurnoActivo) => Promise<void>;
 }
 
 export function KanbanCard({
   turno,
+  estimacion,
   onConfirmarRecepcion,
   onPasarALavado,
   onMarcarListo,
   onEntregar,
+  onCancelar,
 }: KanbanCardProps) {
   const [loading, setLoading] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
 
   const handleAction = async (actionFn: (t: TurnoActivo) => Promise<void>) => {
     try {
@@ -35,6 +46,16 @@ export function KanbanCard({
       await actionFn(turno);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!onCancelar) return;
+    try {
+      setCancelando(true);
+      await onCancelar(turno);
+    } finally {
+      setCancelando(false);
     }
   };
 
@@ -59,11 +80,49 @@ export function KanbanCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 text-xs text-slate-400 bg-slate-800/70 px-2.5 py-1 rounded-full">
-          <Clock className="w-3.5 h-3.5 text-slate-400" />
-          <span>{horaIngreso}</span>
+        <div className="flex flex-col items-end gap-1">
+          <div className="flex items-center gap-1 text-xs text-slate-400 bg-slate-800/70 px-2.5 py-1 rounded-full">
+            <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <span>{horaIngreso}</span>
+          </div>
+
+          {estimacion &&
+            turno.estado === "espera" &&
+            estimacion.posicionEnCola > 0 && (
+              <span className="text-[11px] font-extrabold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                Cola #{estimacion.posicionEnCola}
+              </span>
+            )}
         </div>
       </div>
+
+      {/* Estimación de tiempos (Espera vs Total) para vehículos activos */}
+      {estimacion && turno.estado !== "listo" && (
+        <div className="grid grid-cols-2 gap-2 bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 text-xs">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+              Espera inicio
+            </span>
+            <span className="font-bold text-slate-100">
+              {estimacion.esperaMinutos === 0
+                ? "0 min (Inmediato)"
+                : `~${estimacion.esperaMinutosRedondeado} min (${formatearMinutosDecimal(
+                    estimacion.esperaMinutos
+                  )}m)`}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-blue-400 flex items-center gap-1">
+              <Timer className="w-3 h-3" />
+              Total c/lavado
+            </span>
+            <span className="font-bold text-white">
+              ~{estimacion.totalMinutosRedondeado} min (
+              {formatearMinutosDecimal(estimacion.totalMinutos)}m)
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Teléfono de contacto (si el cliente lo ingresó) */}
       {turno.telefono ? (
@@ -77,14 +136,15 @@ export function KanbanCard({
         </div>
       )}
 
-      {/* Acción según la columna actual */}
-      <div className="pt-1">
+      {/* Acción principal según la columna actual + opción de Cancelar */}
+      <div className="pt-1 space-y-2">
         {turno.estado === "pendiente_llave" && (
           <Button
             variant="amber"
             size="md"
             fullWidth
             isLoading={loading}
+            disabled={cancelando}
             leftIcon={<KeyRound className="w-4 h-4" />}
             onClick={() => handleAction(onConfirmarRecepcion)}
           >
@@ -98,6 +158,7 @@ export function KanbanCard({
             size="md"
             fullWidth
             isLoading={loading}
+            disabled={cancelando}
             leftIcon={<Play className="w-4 h-4 fill-current" />}
             onClick={() => handleAction(onPasarALavado)}
           >
@@ -111,6 +172,7 @@ export function KanbanCard({
             size="md"
             fullWidth
             isLoading={loading}
+            disabled={cancelando}
             leftIcon={<CheckCircle2 className="w-4 h-4" />}
             onClick={() => handleAction(onMarcarListo)}
           >
@@ -128,6 +190,21 @@ export function KanbanCard({
             onClick={() => handleAction(onEntregar)}
           >
             Entregado
+          </Button>
+        )}
+
+        {onCancelar && turno.estado !== "listo" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            fullWidth
+            isLoading={cancelando}
+            disabled={loading}
+            leftIcon={<XCircle className="w-3.5 h-3.5 text-rose-400" />}
+            onClick={handleCancel}
+            className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
+          >
+            Cancelar turno
           </Button>
         )}
       </div>
