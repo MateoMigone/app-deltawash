@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "test": "node --test tests/estimacionEspera.test.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "firebase": "^11.3.1",

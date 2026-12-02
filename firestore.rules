@@ -1,0 +1,35 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null;
+    }
+
+    // Turnos activos en el lavadero
+    match /turnos_activos/{turnoId} {
+      // Clientes pueden consultar la fila y su tracker en tiempo real
+      allow read: if true;
+
+      // Clientes en /checkin solo pueden crear turnos en estado inicial "pendiente_llave"
+      allow create: if request.resource.data.estado == 'pendiente_llave'
+        && request.resource.data.patente is string
+        && request.resource.data.patente.size() >= 6
+        && request.resource.data.patente.size() <= 10;
+
+      // Solo el cajero autenticado puede cambiar estados, cancelar o entregar vehículos
+      allow update, delete: if isAdmin();
+    }
+
+    // Historial de lavados entregados o cancelados (solo administración)
+    match /historial_lavados/{historialId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Configuración global (semáforo público, capacidad simultánea y minutos promedio)
+    match /configuracion/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
