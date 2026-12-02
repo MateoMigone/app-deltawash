@@ -6,13 +6,13 @@ import {
   suscribirTurnosActivos,
   suscribirConfiguracionGlobal,
   CONFIGURACION_POR_DEFECTO,
-} from "@/services/lavaderoService";
+} from "@/services/carWashService";
 import {
   calcularEstimacionGeneralLavadero,
   formatearMinutosDecimal,
-} from "@/lib/estimacionEspera";
-import { ConfiguracionGlobal, TurnoActivo } from "@/types/lavadero";
-import { TurnoActivoBanner } from "@/components/ui/TurnoActivoBanner";
+} from "@/lib/waitEstimation";
+import { ConfiguracionGlobal, TurnoActivo } from "@/types/carWash";
+import { ActiveTicketBanner } from "@/components/ui/ActiveTicketBanner";
 
 export default function SemaforoPublicoPage() {
   const [turnos, setTurnos] = useState<TurnoActivo[]>([]);
@@ -123,7 +123,7 @@ export default function SemaforoPublicoPage() {
         </header>
 
         {/* Active ticket recovery banner in case the customer closed their tab */}
-        <TurnoActivoBanner />
+        <ActiveTicketBanner />
       </div>
 
       {/* Main section: Public Traffic Light */}

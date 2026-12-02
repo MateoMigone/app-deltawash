@@ -1,4 +1,4 @@
-import type { TurnoActivo } from "@/types/lavadero";
+import type { TurnoActivo } from "@/types/carWash";
 
 // ============================================================================
 // DEFAULT CONFIGURABLE PARAMETERS (Concurrent Capacity Model)

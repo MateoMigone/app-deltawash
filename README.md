@@ -40,7 +40,7 @@ High-turnover walk-in car washes often suffer from physical street congestion an
 
 ## Wait-Time Estimation Model
 
-Instead of multiplying total vehicles by a flat per-car duration (which misrepresents multi-bay car washes), the centralized engine in [`src/lib/estimacionEspera.ts`](src/lib/estimacionEspera.ts) implements a **concurrent capacity & progressive release model**:
+Instead of multiplying total vehicles by a flat per-car duration (which misrepresents multi-bay car washes), the centralized engine in [`src/lib/waitEstimation.ts`](src/lib/waitEstimation.ts) implements a **concurrent capacity & progressive release model**:
 
 * **Default concurrent bay capacity:** `4` vehicles (configurable)
 * **Default average wash time:** `35` minutes (configurable)
@@ -79,17 +79,17 @@ src/
 │   └── admin/page.tsx            # Route /admin (Kanban + Auth + Parameters)
 ├── components/
 │   ├── kanban/                   # KanbanColumn & KanbanCard
-│   └── ui/                       # Button, Input, ToggleSwitch, TurnoActivoBanner
+│   └── ui/                       # Button, Input, ToggleSwitch, ActiveTicketBanner
 ├── lib/
-│   ├── estimacionEspera.ts       # Pure wait-time estimation & FIFO queue engine
+│   ├── waitEstimation.ts         # Pure wait-time estimation & FIFO queue engine
 │   ├── firebase.ts               # Firebase Singleton initialization
-│   └── turnoStorage.ts           # Active ticket persistence in localStorage
+│   └── ticketStorage.ts          # Active ticket persistence in localStorage
 ├── services/
-│   └── lavaderoService.ts        # Firestore onSnapshot listeners & atomic writeBatch mutations
+│   └── carWashService.ts         # Firestore onSnapshot listeners & atomic writeBatch mutations
 └── types/
-    └── lavadero.ts               # Domain types (TurnoActivo, ConfiguracionGlobal, etc.)
+    └── carWash.ts                # Domain types (TurnoActivo, ConfiguracionGlobal, etc.)
 tests/
-└── estimacionEspera.test.mjs     # Unit tests for the wait estimation engine (node:test)
+└── waitEstimation.test.mjs       # Unit tests for the wait estimation engine (node:test)
 firestore.rules                   # Firestore security rules
 ```
 

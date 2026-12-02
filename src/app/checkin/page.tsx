@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { Car, Phone, ArrowRight, QrCode } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
-import { TurnoActivoBanner } from "@/components/ui/TurnoActivoBanner";
-import { crearTurnoCheckin } from "@/services/lavaderoService";
-import { guardarTurnoLocal } from "@/lib/turnoStorage";
+import { ActiveTicketBanner } from "@/components/ui/ActiveTicketBanner";
+import { crearTurnoCheckin } from "@/services/carWashService";
+import { guardarTurnoLocal } from "@/lib/ticketStorage";
 
 export default function CheckinPage() {
   const router = useRouter();
@@ -69,7 +69,7 @@ export default function CheckinPage() {
           </span>
         </header>
 
-        <TurnoActivoBanner />
+        <ActiveTicketBanner />
       </div>
 
       {/* Minimalist check-in form */}

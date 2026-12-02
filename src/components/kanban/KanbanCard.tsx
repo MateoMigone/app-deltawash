@@ -11,11 +11,11 @@ import {
   XCircle,
   Timer,
 } from "lucide-react";
-import { TurnoActivo } from "@/types/lavadero";
+import { TurnoActivo } from "@/types/carWash";
 import {
   EstimacionTurnoIndividual,
   formatearMinutosDecimal,
-} from "@/lib/estimacionEspera";
+} from "@/lib/waitEstimation";
 import { Button } from "@/components/ui/Button";
 
 interface KanbanCardProps {

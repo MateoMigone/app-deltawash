@@ -18,21 +18,21 @@ import {
   suscribirTurnosActivos,
   suscribirConfiguracionGlobal,
   CONFIGURACION_POR_DEFECTO,
-} from "@/services/lavaderoService";
+} from "@/services/carWashService";
 import {
   calcularEstimacionParaTurno,
   formatearMinutosDecimal,
-} from "@/lib/estimacionEspera";
+} from "@/lib/waitEstimation";
 import {
   guardarTurnoLocal,
   limpiarTurnoLocal,
   obtenerTurnoLocal,
-} from "@/lib/turnoStorage";
+} from "@/lib/ticketStorage";
 import {
   ConfiguracionGlobal,
   EstadoTurno,
   TurnoActivo,
-} from "@/types/lavadero";
+} from "@/types/carWash";
 
 export default function TrackerPage() {
   const params = useParams<{ id: string }>();

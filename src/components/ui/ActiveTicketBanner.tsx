@@ -3,11 +3,11 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Car, Sparkles, X } from "lucide-react";
-import { obtenerTurnoLocal, limpiarTurnoLocal } from "@/lib/turnoStorage";
-import { suscribirTurnoPorId } from "@/services/lavaderoService";
-import { TurnoActivo } from "@/types/lavadero";
+import { obtenerTurnoLocal, limpiarTurnoLocal } from "@/lib/ticketStorage";
+import { suscribirTurnoPorId } from "@/services/carWashService";
+import { TurnoActivo } from "@/types/carWash";
 
-export function TurnoActivoBanner() {
+export function ActiveTicketBanner() {
   const [turnoActivo, setTurnoActivo] = useState<TurnoActivo | null>(null);
   const [ocultoManualmente, setOcultoManualmente] = useState(false);
 

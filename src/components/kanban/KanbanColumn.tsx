@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import { TurnoActivo } from "@/types/lavadero";
-import { EstimacionTurnoIndividual } from "@/lib/estimacionEspera";
+import { TurnoActivo } from "@/types/carWash";
+import { EstimacionTurnoIndividual } from "@/lib/waitEstimation";
 import { KanbanCard } from "@/components/kanban/KanbanCard";
 
 interface KanbanColumnProps {

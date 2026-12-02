@@ -7,7 +7,7 @@ import {
   obtenerColaNormalizada,
   CAPACIDAD_SIMULTANEA_DEFAULT,
   TIEMPO_PROMEDIO_LAVADO_DEFAULT,
-} from "../src/lib/estimacionEspera.ts";
+} from "../src/lib/waitEstimation.ts";
 
 function createMockTurn(id, estado, msOffset) {
   return {

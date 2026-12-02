@@ -1,12 +1,12 @@
 {
-  "name": "deltawash-fila-virtual",
+  "name": "deltawash-virtual-queue",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/estimacionEspera.test.mjs",
+    "test": "node --test tests/waitEstimation.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

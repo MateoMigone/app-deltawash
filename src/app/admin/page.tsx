@@ -32,15 +32,15 @@ import {
   actualizarSemaforoPublico,
   actualizarParametrosEstimacion,
   CONFIGURACION_POR_DEFECTO,
-} from "@/services/lavaderoService";
+} from "@/services/carWashService";
 import {
   calcularEstimacionGeneralLavadero,
   calcularEstimacionParaTurno,
   EstimacionTurnoIndividual,
   formatearMinutosDecimal,
   obtenerColaNormalizada,
-} from "@/lib/estimacionEspera";
-import { ConfiguracionGlobal, TurnoActivo } from "@/types/lavadero";
+} from "@/lib/waitEstimation";
+import { ConfiguracionGlobal, TurnoActivo } from "@/types/carWash";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";

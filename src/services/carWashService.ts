@@ -17,13 +17,13 @@ import {
   ConfiguracionGlobal,
   EstadoTurno,
   TurnoActivo,
-} from "@/types/lavadero";
+} from "@/types/carWash";
 import {
   CAPACIDAD_SIMULTANEA_DEFAULT,
   TIEMPO_PROMEDIO_LAVADO_DEFAULT,
   obtenerColaNormalizada,
   ordenarTurnosFIFO,
-} from "@/lib/estimacionEspera";
+} from "@/lib/waitEstimation";
 
 // Firestore collection and document identifiers
 export const COLECCION_TURNOS_ACTIVOS = "turnos_activos";
