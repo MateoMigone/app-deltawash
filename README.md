@@ -23,7 +23,7 @@ High-turnover walk-in car washes often suffer from physical street congestion an
 * **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Lucide React
 * **Backend / BaaS:** Firebase Firestore (real-time `onSnapshot` subscriptions and atomic `writeBatch` mutations) & Firebase Authentication
 * **Deployment:** Vercel
-* **Testing:** Node.js built-in test runner (`node:test` + `node:assert/strict`)
+* **Testing & CI:** Vitest, React Testing Library, jsdom, GitHub Actions CI
 
 ---
 
@@ -89,7 +89,14 @@ src/
 └── types/
     └── carWash.ts                # Domain types (TurnoActivo, ConfiguracionGlobal, etc.)
 tests/
-└── waitEstimation.test.mjs       # Unit tests for the wait estimation engine (node:test)
+├── setup.ts                      # Vitest & jest-dom test setup
+├── waitEstimation.test.ts        # Unit tests for the wait estimation engine
+└── components/
+    ├── KanbanCard.test.tsx       # Component tests for Kanban cards & transitions
+    └── ToggleSwitch.test.tsx     # Component tests for the admin toggle switch
+.github/
+└── workflows/
+    └── ci.yml                    # GitHub Actions CI (typecheck + Vitest on push/PR)
 firestore.rules                   # Firestore security rules
 ```
 
