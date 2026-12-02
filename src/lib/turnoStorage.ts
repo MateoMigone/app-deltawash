@@ -16,7 +16,7 @@ export function guardarTurnoLocal(id: string, patente: string): void {
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
-    console.warn("No se pudo guardar el turno en localStorage:", err);
+    console.warn("Failed to persist active ticket in localStorage:", err);
   }
 }
 
@@ -38,6 +38,6 @@ export function limpiarTurnoLocal(): void {
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch (err) {
-    console.warn("No se pudo limpiar el turno de localStorage:", err);
+    console.warn("Failed to clear active ticket from localStorage:", err);
   }
 }

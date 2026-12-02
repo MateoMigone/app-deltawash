@@ -1,131 +1,131 @@
-# Deltawash — Sistema de Fila Virtual y Estimación de Espera
+# Deltawash — Virtual Queue & Real-Time Wait Estimation System
 
-Aplicación web full-stack en tiempo real para la gestión de filas virtuales de un lavadero de autos de alta demanda espontánea (*walk-in*).
+A real-time full-stack web application for managing virtual queues at a high-demand walk-in car wash.
 
-**Demo en vivo:** [https://app-deltawash.vercel.app/](https://app-deltawash.vercel.app/)
-
----
-
-## Problema que resuelve
-
-En lavaderos de alta rotación sin turno previo, los vehículos generan embotellamientos en la vereda y los clientes no saben cuánto tiempo real deberán esperar.
-
-**Deltawash** desacopla la espera física del seguimiento del lavado:
-1. **Pre-llegada (`/`):** El cliente consulta un semáforo público en tiempo real antes de salir de su casa.
-2. **Check-in en el local (`/checkin`):** Al llegar, escanea un QR, carga su patente (y opcionalmente su WhatsApp) y entrega la llave en caja.
-3. **Seguimiento en vivo (`/tracker/[id]`):** Monitorea su posición FIFO, la espera estimada y el cambio de estado desde una cafetería cercana, con recuperación automática de sesión (`localStorage`) y alerta por vibración al finalizar.
-4. **Operación en caja (`/admin`):** El cajero gestiona los vehículos desde un tablero Kanban de 4 columnas protegido con Firebase Auth, sin exigir que los operarios de pista interactúen con pantallas.
+**Live Demo:** [https://app-deltawash.vercel.app/](https://app-deltawash.vercel.app/)
 
 ---
 
-## Stack Tecnológico
+## Problem Statement
+
+High-turnover walk-in car washes often suffer from physical street congestion and poor visibility into actual wait times.
+
+**Deltawash** decouples physical waiting from service tracking:
+1. **Pre-arrival (`/`):** Customers check a real-time public traffic-light indicator before leaving home.
+2. **On-site Check-in (`/checkin`):** Upon arrival, customers scan a QR code, submit their license plate (and optional WhatsApp number), and hand their keys to the cashier.
+3. **Live Tracker (`/tracker/[id]`):** Customers monitor their FIFO queue position, estimated wait time, and real-time wash status from a nearby café, complete with `localStorage` session recovery and vibration alerts when ready.
+4. **Cashier Operations (`/admin`):** The cashier manages vehicles through a 4-column Kanban board protected by Firebase Auth—without requiring wash bay operators to interact with screens.
+
+---
+
+## Tech Stack
 
 * **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Lucide React
-* **Backend / BaaS:** Firebase Firestore (suscripciones en tiempo real con `onSnapshot` y transacciones atómicas con `writeBatch`) y Firebase Authentication
-* **Deploy:** Vercel
+* **Backend / BaaS:** Firebase Firestore (real-time `onSnapshot` subscriptions and atomic `writeBatch` mutations) & Firebase Authentication
+* **Deployment:** Vercel
 * **Testing:** Node.js built-in test runner (`node:test` + `node:assert/strict`)
 
 ---
 
-## Arquitectura de Rutas
+## Route Architecture
 
-| Ruta | Perfil | Enfoque | Funcionalidad principal |
+| Route | User Role | Design Focus | Core Functionality |
 | :--- | :--- | :--- | :--- |
-| `/` | Cliente (pre-llegada) | Mobile-first | Semáforo público en tiempo real (espera estimada vs. tiempo total, puestos activos y cola). Si el cajero apaga el semáforo, muestra solo `"Abierto - Acercate a nuestro local"`. |
-| `/checkin` | Cliente (en el local) | Mobile-first | Formulario minimalista tras escanear el QR físico. Normaliza la patente a mayúsculas, crea el turno en `pendiente_llave` y redirige al tracker. |
-| `/tracker/[id]` | Cliente (esperando) | Mobile-first | Pantalla reactiva por estado (`Amarillo` en fila, `Azul` en lavado, `Verde Flúor` listo con vibración). Muestra posición FIFO, tiempo de espera, tiempo total y cupón promocional de cafetería. |
-| `/admin` | Cajero / Admin | Desktop-first | Login con Firebase Auth + Tablero Kanban de 4 columnas, promoción automática FIFO al finalizar/cancelar, toggle de semáforo público y configuración en vivo de capacidad y promedio de lavado. |
+| `/` | Customer (pre-arrival) | Mobile-first | Real-time public status indicator showing estimated start wait vs. total wash time, active bays, and queue count. When toggled off by the admin, displays `"Abierto - Acercate a nuestro local"`. |
+| `/checkin` | Customer (on-site) | Mobile-first | Minimalist QR landing form. Auto-uppercases license plates, creates a `pendiente_llave` ticket in Firestore, and redirects to the live tracker. |
+| `/tracker/[id]` | Customer (waiting) | Mobile-first | Reactive full-screen status view (`Yellow` queued, `Blue` washing, `Neon Green` ready with vibration). Displays FIFO position, wait vs. total time, and a café cross-promotion card. |
+| `/admin` | Cashier / Admin | Desktop-first | Firebase Auth login + 4-column Kanban board, automatic FIFO queue promotion on completion/cancellation, public traffic-light toggle, and live controls for bay capacity and average wash duration. |
 
 ---
 
-## Modelo de Estimación de Espera
+## Wait-Time Estimation Model
 
-En lugar de multiplicar linealmente la cantidad total de autos por un tiempo fijo (lo cual no refleja un lavadero con varios puestos), el motor centralizado en [`src/lib/estimacionEspera.ts`](src/lib/estimacionEspera.ts) implementa un **modelo de capacidad simultánea con liberación progresiva**:
+Instead of multiplying total vehicles by a flat per-car duration (which misrepresents multi-bay car washes), the centralized engine in [`src/lib/estimacionEspera.ts`](src/lib/estimacionEspera.ts) implements a **concurrent capacity & progressive release model**:
 
-* **Capacidad simultánea configurable:** `4` vehículos por defecto.
-* **Tiempo promedio de lavado configurable:** `35` minutos por defecto.
-* **Intervalo promedio de liberación:**
+* **Default concurrent bay capacity:** `4` vehicles (configurable)
+* **Default average wash time:** `35` minutes (configurable)
+* **Average bay release interval:**
 
-$$\text{intervaloLiberacion} = \frac{\text{tiempoPromedioLavado}}{\text{capacidad}} = \frac{35}{4} = 8{,}75\text{ min}$$
+$$\text{releaseInterval} = \frac{\text{averageWashTime}}{\text{capacity}} = \frac{35}{4} = 8.75\text{ min}$$
 
-### Reglas del cálculo
-1. **Exclusión de estados inactivos:** Solo participan vehículos en `"lavado"` y `"espera"`. Los vehículos en `"pendiente_llave"`, `"listo"` y `"cancelado"` no consumen capacidad ni suman demora.
-2. **Normalización FIFO:** Si existen puestos de lavado disponibles y vehículos esperando, la cola se normaliza en estricto orden *First In, First Out* (`creadoEn`).
-3. **Caso A (hay capacidad disponible):** Si `autosEnLavado < capacidad` y `autosEnCola === 0`, la espera para iniciar es `0 min` y el tiempo total estimado es `35 min`.
-4. **Caso B (capacidad completa):** Para un nuevo vehículo con `autosEnCola` esperando antes:
-   * `esperaMinutos = (autosEnCola + 1) * intervaloLiberacion`
-   * `totalMinutos = esperaMinutos + tiempoPromedioLavado`
+### Estimation Rules
+1. **Inactive state exclusion:** Only vehicles in `"lavado"` (washing) and `"espera"` (waiting) contribute to workload. Vehicles in `"pendiente_llave"` (key pending), `"listo"` (ready), and `"cancelado"` (cancelled) are excluded.
+2. **FIFO normalization:** If wash bays are free while vehicles are waiting, the queue is automatically normalized in strict *First In, First Out* order (`creadoEn`).
+3. **Case A (capacity available):** If `autosEnLavado < capacity` and `autosEnCola === 0`, wait time to start is `0 min` and total estimated time is `35 min`.
+4. **Case B (all bays occupied):** For a new arrival with `autosEnCola` vehicles waiting ahead:
+   * `esperaMinutos = (autosEnCola + 1) * releaseInterval`
+   * `totalMinutos = esperaMinutos + averageWashTime`
 
-| Vehículos en lavado | Vehículos en espera antes | Espera estimada (inicio) | Tiempo total estimado (retiro) |
+| Vehicles Washing | Vehicles Waiting Ahead | Estimated Start Wait | Estimated Total Time (Pickup) |
 | :---: | :---: | :---: | :---: |
-| 0 a 3 | 0 | `0 min` | `35 min` |
-| 4 | 0 | `8,75 min` | `43,75 min` |
-| 4 | 1 | `17,5 min` | `52,5 min` |
-| 4 | 2 | `26,25 min` | `61,25 min` |
+| 0 to 3 | 0 | `0 min` | `35 min` |
+| 4 | 0 | `8.75 min` | `43.75 min` |
+| 4 | 1 | `17.5 min` | `52.5 min` |
+| 4 | 2 | `26.25 min` | `61.25 min` |
 | 4 | 3 | `35 min` | `70 min` |
 
-Cuando un vehículo finaliza (`listo`) o se cancela (`cancelado`) en pista, la operación atómica con `writeBatch` promueve automáticamente al primer vehículo de la cola FIFO a `"lavado"` y todos los trackers conectados recalculan sus tiempos al instante vía `onSnapshot`.
+Whenever a vehicle finishes (`listo`) or is cancelled (`cancelado`) while in a bay, an atomic `writeBatch` automatically promotes the first queued vehicle (FIFO) to `"lavado"`, and all connected trackers recalculate immediately via `onSnapshot`.
 
 ---
 
-## Estructura del Proyecto
+## Project Structure
 
 ```text
 src/
 ├── app/
-│   ├── page.tsx                  # Ruta / (Semáforo Público)
-│   ├── checkin/page.tsx          # Ruta /checkin (QR Landing)
-│   ├── tracker/[id]/page.tsx     # Ruta /tracker/[id] (Tracker en vivo)
-│   └── admin/page.tsx            # Ruta /admin (Kanban + Auth + Parámetros)
+│   ├── page.tsx                  # Route / (Public Status Indicator)
+│   ├── checkin/page.tsx          # Route /checkin (QR Landing)
+│   ├── tracker/[id]/page.tsx     # Route /tracker/[id] (Live Tracker)
+│   └── admin/page.tsx            # Route /admin (Kanban + Auth + Parameters)
 ├── components/
-│   ├── kanban/                   # KanbanColumn y KanbanCard
+│   ├── kanban/                   # KanbanColumn & KanbanCard
 │   └── ui/                       # Button, Input, ToggleSwitch, TurnoActivoBanner
 ├── lib/
-│   ├── estimacionEspera.ts       # Motor puro de cálculo de espera y cola FIFO
-│   ├── firebase.ts               # Inicialización Singleton de Firebase
-│   └── turnoStorage.ts           # Persistencia de turno activo en localStorage
+│   ├── estimacionEspera.ts       # Pure wait-time estimation & FIFO queue engine
+│   ├── firebase.ts               # Firebase Singleton initialization
+│   └── turnoStorage.ts           # Active ticket persistence in localStorage
 ├── services/
-│   └── lavaderoService.ts        # Listeners onSnapshot y mutaciones atómicas (writeBatch)
+│   └── lavaderoService.ts        # Firestore onSnapshot listeners & atomic writeBatch mutations
 └── types/
-    └── lavadero.ts               # Tipos de dominio (TurnoActivo, ConfiguracionGlobal, etc.)
+    └── lavadero.ts               # Domain types (TurnoActivo, ConfiguracionGlobal, etc.)
 tests/
-└── estimacionEspera.test.mjs     # Pruebas unitarias del modelo de espera (node:test)
-firestore.rules                   # Reglas de seguridad de Firestore
+└── estimacionEspera.test.mjs     # Unit tests for the wait estimation engine (node:test)
+firestore.rules                   # Firestore security rules
 ```
 
 ---
 
-## Estructura de Firestore y Seguridad
+## Firestore Schema & Security Rules
 
-* `turnos_activos/{id}`: Vehículos actualmente en el flujo (`patente`, `telefono?`, `estado`, `creadoEn`, `iniciadoLavadoEn?`).
-* `historial_lavados/{id}`: Registro histórico de lavados entregados o cancelados (`+ finalizadoEn`).
-* `configuracion/global`: Parámetros globales (`semaforo_publico_activo`, `minutos_promedio_por_auto`, `capacidad_simultanea`).
+* `turnos_activos/{id}`: Active vehicles in the workflow (`patente`, `telefono?`, `estado`, `creadoEn`, `iniciadoLavadoEn?`).
+* `historial_lavados/{id}`: Completed or cancelled wash records (`+ finalizadoEn`).
+* `configuracion/global`: Global settings (`semaforo_publico_activo`, `minutos_promedio_por_auto`, `capacidad_simultanea`).
 
-Las reglas de acceso propuestas en [`firestore.rules`](firestore.rules) permiten lectura pública del estado de la fila y creación pública únicamente de documentos en estado inicial `pendiente_llave`, restringiendo las transiciones de estado, cancelaciones, entregas y cambios de configuración a usuarios autenticados en Firebase Auth.
+The security rules in [`firestore.rules`](firestore.rules) allow public read access to active queue status and public creation exclusively in the initial `pendiente_llave` state, while restricting state transitions, cancellations, deliveries, and configuration updates to authenticated Firebase Auth users.
 
 ---
 
-## Instalación y Ejecución Local
+## Local Setup & Development
 
-1. **Clonar el repositorio e instalar dependencias:**
+1. **Clone the repository and install dependencies:**
    ```bash
    git clone https://github.com/MateoMigone/app-deltawash.git
    cd app-deltawash
    npm install
    ```
 
-2. **Configurar variables de entorno:**
-   Copiar `.env.local.example` a `.env.local` y completar con las credenciales de un proyecto de Firebase (con **Firestore Database** y **Authentication → Email/Password** habilitados):
+2. **Configure environment variables:**
+   Copy `.env.local.example` to `.env.local` and fill in your Firebase project credentials (with **Firestore Database** and **Authentication → Email/Password** enabled):
    ```bash
    cp .env.local.example .env.local
    ```
 
-3. **Levantar el servidor de desarrollo:**
+3. **Start the development server:**
    ```bash
    npm run dev
    ```
 
-4. **Ejecutar tests unitarios y chequeo de tipos:**
+4. **Run unit tests and type checking:**
    ```bash
    npm test
    npm run typecheck

@@ -63,7 +63,7 @@ export function KanbanColumn({
     <section
       className={`bg-slate-900/50 border border-slate-800/90 rounded-2xl flex flex-col h-full min-h-[540px] overflow-hidden ${estilo.headerBorder}`}
     >
-      {/* Cabecera de la Columna */}
+      {/* Column header */}
       <div className="p-4 border-b border-slate-800/80 bg-slate-900/80 flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <div
@@ -86,7 +86,7 @@ export function KanbanColumn({
         </span>
       </div>
 
-      {/* Lista de Tarjetas */}
+      {/* Card list */}
       <div className="p-3.5 space-y-3 flex-1 overflow-y-auto">
         {turnos.length === 0 ? (
           <div className="h-48 border border-dashed border-slate-800 rounded-xl flex items-center justify-center p-4 text-center">

@@ -49,15 +49,15 @@ export default function TrackerPage() {
   useEffect(() => {
     if (!turnoId) return;
 
-    // 1. Escucha en tiempo real del documento del cliente mediante onSnapshot
+    // 1. Real-time subscription to the customer's ticket via onSnapshot
     const unsubTurno = suscribirTurnoPorId(
       turnoId,
       (data) => {
         if (data) {
-          // Persistir en localStorage para recuperar si cierra la pestaña por error
+          // Persist in localStorage so the customer can recover if they accidentally close the tab
           guardarTurnoLocal(data.id, data.patente);
 
-          // Disparar vibración en el celular cuando el auto pasa a estado "listo"
+          // Trigger mobile vibration alert when transitioning to "listo" (ready)
           if (
             data.estado === "listo" &&
             estadoAnteriorRef.current !== "listo"
@@ -67,13 +67,13 @@ export default function TrackerPage() {
                 navigator.vibrate([300, 120, 300, 120, 500]);
               }
             } catch {
-              // Ignorar si el navegador o sistema operativo bloquea la API de vibración
+              // Ignore if the browser or OS blocks the Vibration API
             }
           }
 
           estadoAnteriorRef.current = data.estado;
         } else {
-          // Si el turno ya fue entregado o cancelado y eliminado de turnos_activos, limpiar localStorage
+          // Clear localStorage if ticket was delivered/cancelled and removed from turnos_activos
           if (obtenerTurnoLocal()?.id === turnoId) {
             limpiarTurnoLocal();
           }
@@ -88,12 +88,12 @@ export default function TrackerPage() {
       }
     );
 
-    // 2. Escucha en tiempo real de la fila activa para calcular la posición y espera
+    // 2. Real-time subscription to the active queue for FIFO position and wait calculation
     const unsubFila = suscribirTurnosActivos((lista) => {
       setTurnosActivos(lista);
     });
 
-    // 3. Escucha en tiempo real de los parámetros de configuración (capacidad y promedio de lavado)
+    // 3. Real-time subscription to global model parameters (capacity & average wash time)
     const unsubConfig = suscribirConfiguracionGlobal((cfg) => {
       setConfig(cfg);
     });
@@ -116,7 +116,7 @@ export default function TrackerPage() {
     );
   }
 
-  // Si el documento ya no existe en turnos_activos (por ej. ya fue marcado como "Entregado" o "Cancelado")
+  // Fallback screen if the ticket no longer exists in turnos_activos (delivered or cancelled)
   if (!turno) {
     return (
       <main className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto">
@@ -134,7 +134,7 @@ export default function TrackerPage() {
     );
   }
 
-  // Cálculo centralizado de espera, tiempo total y posición FIFO para este turno
+  // Centralized wait, total time, and FIFO position calculation for this ticket
   const estimacion = calcularEstimacionParaTurno(
     turno,
     turnosActivos,
@@ -151,7 +151,7 @@ export default function TrackerPage() {
   const estaListo = turno.estado === "listo";
   const mostrarPromoCafeteria = !estaListo;
 
-  // Configuración visual dinámica de pantalla completa según estado
+  // Dynamic full-screen color theme per wash state
   const temaPantalla = enFila
     ? {
         bg: "bg-amber-400 text-slate-950",
@@ -170,7 +170,7 @@ export default function TrackerPage() {
         etiquetaEstado: "En pista de lavado",
       }
     : {
-        // Estado "listo": Verde Flúor (#39FF14)
+        // Ready state ("listo"): Neon Green (#39FF14)
         bg: "bg-[#39FF14] text-slate-950",
         cardBg: "bg-slate-950/10 border-slate-950/20",
         badgeBg: "bg-slate-950 text-[#39FF14]",
@@ -182,7 +182,7 @@ export default function TrackerPage() {
       className={`min-h-screen ${temaPantalla.bg} transition-colors duration-500 flex flex-col justify-between px-6 py-8`}
     >
       <div className="max-w-md mx-auto w-full flex-1 flex flex-col justify-between space-y-6">
-        {/* Cabecera con patente del vehículo */}
+        {/* Header with vehicle license plate */}
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Car className="w-5 h-5 opacity-80" />
@@ -198,9 +198,9 @@ export default function TrackerPage() {
           </div>
         </header>
 
-        {/* Bloque central de estado */}
+        {/* Central status section */}
         <section className="my-auto py-4 text-center space-y-5">
-          {/* Ícono animado según estado */}
+          {/* Status icon */}
           <div className="flex justify-center">
             <div
               className={`w-20 h-20 rounded-3xl border flex items-center justify-center shadow-lg ${temaPantalla.cardBg}`}
@@ -213,13 +213,13 @@ export default function TrackerPage() {
             </div>
           </div>
 
-          {/* Píldora de sub-estado */}
+          {/* Sub-status pill */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-wider border border-current/20">
             <span className="w-2 h-2 rounded-full bg-current animate-ping" />
             {temaPantalla.etiquetaEstado}
           </div>
 
-          {/* Texto principal y desglose de estimación según estado */}
+          {/* Main status message and estimation breakdown */}
           {enFila && (
             <div className="space-y-4">
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
@@ -246,7 +246,7 @@ export default function TrackerPage() {
                 </div>
               )}
 
-              {/* Tarjetas diferenciadas: Tiempo de Espera vs Tiempo Total (Sección 10) */}
+              {/* Split cards: Start Wait vs. Total Time */}
               <div className="grid grid-cols-2 gap-3 text-left pt-1">
                 <div
                   className={`rounded-2xl p-3.5 border ${temaPantalla.cardBg}`}
@@ -283,7 +283,7 @@ export default function TrackerPage() {
                 </div>
               </div>
 
-              {/* Resumen de posición y estado de pista (Sección 10) */}
+              {/* Queue position & live bay status summary */}
               <div
                 className={`rounded-2xl p-3 border text-xs font-bold flex items-center justify-around ${temaPantalla.cardBg}`}
               >
@@ -329,7 +329,7 @@ export default function TrackerPage() {
                 <strong>{estimacion.tiempoPromedioLavado} minutos</strong>.
               </p>
 
-              {/* Estado de pista en vivo */}
+              {/* Live bay occupancy */}
               <div
                 className={`rounded-2xl p-3.5 border text-xs font-bold flex items-center justify-around ${temaPantalla.cardBg}`}
               >
@@ -373,7 +373,7 @@ export default function TrackerPage() {
           )}
         </section>
 
-        {/* Feature de Negocio: Tarjeta promocional de cafetería en pendiente_llave, espera y lavado */}
+        {/* Business Feature: Partner café cross-promotion card while waiting or washing */}
         <footer className="space-y-3">
           {mostrarPromoCafeteria && (
             <div className="bg-slate-950 text-white rounded-3xl p-5 shadow-2xl border border-white/10 flex items-start gap-4">

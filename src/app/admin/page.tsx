@@ -47,7 +47,7 @@ import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { KanbanColumn } from "@/components/kanban/KanbanColumn";
 
 export default function AdminKanbanPage() {
-  // Estado de Autenticación (Firebase Auth)
+  // Firebase Authentication state
   const [usuario, setUsuario] = useState<User | null>(null);
   const [verificandoAuth, setVerificandoAuth] = useState(true);
   const [email, setEmail] = useState("");
@@ -55,14 +55,14 @@ export default function AdminKanbanPage() {
   const [errorLogin, setErrorLogin] = useState("");
   const [iniciandoSesion, setIniciandoSesion] = useState(false);
 
-  // Estado en Tiempo Real del Tablero y Configuración
+  // Real-time Kanban board and global configuration state
   const [turnos, setTurnos] = useState<TurnoActivo[]>([]);
   const [config, setConfig] = useState<ConfiguracionGlobal>(
     CONFIGURACION_POR_DEFECTO
   );
   const [actualizandoSemaforo, setActualizandoSemaforo] = useState(false);
 
-  // Controles editables de Capacidad y Tiempo Promedio de Lavado
+  // Editable model parameters (concurrent bay capacity & average wash time)
   const [tiempoPromedioInput, setTiempoPromedioInput] = useState<number>(
     CONFIGURACION_POR_DEFECTO.minutos_promedio_por_auto
   );
@@ -71,7 +71,7 @@ export default function AdminKanbanPage() {
   );
   const [guardandoParametros, setGuardandoParametros] = useState(false);
 
-  // 1. Verificar sesión de Firebase Auth
+  // 1. Listen to Firebase Auth session state
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setUsuario(user);
@@ -80,7 +80,7 @@ export default function AdminKanbanPage() {
     return () => unsubAuth();
   }, []);
 
-  // 2. Suscripciones en tiempo real (onSnapshot) una vez autenticado
+  // 2. Real-time Firestore subscriptions (onSnapshot) once authenticated
   useEffect(() => {
     if (!usuario) return;
 
@@ -100,7 +100,7 @@ export default function AdminKanbanPage() {
     };
   }, [usuario]);
 
-  // 3. Garantizar que no existan vehículos en "espera" mientras haya puestos de lavado libres (Sección 7)
+  // 3. Ensure no vehicles remain queued in "espera" while wash bays are available
   useEffect(() => {
     if (!usuario || turnos.length === 0) return;
 
@@ -111,12 +111,12 @@ export default function AdminKanbanPage() {
 
     if (turnosParaPromoverALavado.length > 0) {
       normalizarColaEnFirestore(turnos, config.capacidad_simultanea).catch(
-        (err) => console.error("Error al normalizar cola FIFO:", err)
+        (err) => console.error("Failed to normalize FIFO queue:", err)
       );
     }
   }, [usuario, turnos, config.capacidad_simultanea]);
 
-  // Handler de Login
+  // Login handler
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorLogin("");
@@ -125,44 +125,44 @@ export default function AdminKanbanPage() {
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {
-      console.error("Error de autenticación:", err);
+      console.error("Authentication failed:", err);
       setErrorLogin("Credenciales inválidas. Verificá tu correo y contraseña.");
     } finally {
       setIniciandoSesion(false);
     }
   };
 
-  // Handler de Logout
+  // Logout handler
   const handleLogout = async () => {
     await signOut(auth);
   };
 
-  // Handler del Toggle Switch en el Header (semaforo_publico_activo)
+  // Header Toggle Switch handler (semaforo_publico_activo)
   const handleToggleSemaforo = async (nuevoValor: boolean) => {
     try {
       setActualizandoSemaforo(true);
       await actualizarSemaforoPublico(nuevoValor);
     } catch (err) {
-      console.error("Error al actualizar el semáforo público:", err);
+      console.error("Failed to toggle public traffic light:", err);
     } finally {
       setActualizandoSemaforo(false);
     }
   };
 
-  // Handler para guardar cambios en Capacidad Simultánea o Tiempo Promedio de Lavado
+  // Handler to persist changes to concurrent capacity and average wash time
   const handleGuardarParametros = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setGuardandoParametros(true);
       await actualizarParametrosEstimacion(tiempoPromedioInput, capacidadInput);
     } catch (err) {
-      console.error("Error al actualizar parámetros de estimación:", err);
+      console.error("Failed to update estimation parameters:", err);
     } finally {
       setGuardandoParametros(false);
     }
   };
 
-  // Handlers de transición de las 4 columnas Kanban (con promoción automática FIFO)
+  // Kanban column transition handlers (with automatic FIFO queue promotion)
   const handleConfirmarRecepcion = async (turno: TurnoActivo) => {
     await confirmarRecepcionLlave(
       turno.id,
@@ -187,7 +187,7 @@ export default function AdminKanbanPage() {
     await entregarTurno(turno);
   };
 
-  // Pantalla de carga inicial mientras se resuelve Firebase Auth
+  // Initial loading view while resolving Firebase Auth state
   if (verificandoAuth) {
     return (
       <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
@@ -199,7 +199,7 @@ export default function AdminKanbanPage() {
     );
   }
 
-  // Vista de Login Simple (Exclusivo Cajero)
+  // Cashier login screen
   if (!usuario) {
     return (
       <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
@@ -255,20 +255,20 @@ export default function AdminKanbanPage() {
     );
   }
 
-  // Agrupación de turnos según las 4 columnas (excluyendo cancelados)
+  // Group active tickets by Kanban column (excluding cancelled)
   const pendientesLlave = turnos.filter((t) => t.estado === "pendiente_llave");
   const enEspera = turnos.filter((t) => t.estado === "espera");
   const enProceso = turnos.filter((t) => t.estado === "lavado");
   const listosParaRetirar = turnos.filter((t) => t.estado === "listo");
 
-  // Estimación general del lavadero para un próximo ingreso (modelo de capacidad simultánea)
+  // Overall wait estimate for the next arriving vehicle (concurrent capacity model)
   const estimacionGeneral = calcularEstimacionGeneralLavadero(
     turnos,
     config.capacidad_simultanea,
     config.minutos_promedio_por_auto
   );
 
-  // Mapa de estimaciones individuales por vehículo para mostrar en las tarjetas Kanban
+  // Per-ticket estimates displayed inside each Kanban card
   const estimacionesPorTurno: Record<string, EstimacionTurnoIndividual> = {};
   for (const t of turnos) {
     estimacionesPorTurno[t.id] = calcularEstimacionParaTurno(
@@ -281,10 +281,10 @@ export default function AdminKanbanPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Header Superior (Desktop-First) */}
+      {/* Top Header (Desktop-First) */}
       <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-6 py-4 space-y-3">
         <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          {/* Identidad + Resumen rápido de capacidad y demora */}
+          {/* Brand identity + live capacity and wait summary */}
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-md shadow-blue-600/30">
@@ -300,7 +300,7 @@ export default function AdminKanbanPage() {
               </div>
             </div>
 
-            {/* Indicadores del nuevo modelo de estimación */}
+            {/* Real-time estimation summary metrics */}
             <div className="flex flex-wrap items-center gap-2.5 bg-slate-800/70 border border-slate-700/70 px-3.5 py-2 rounded-xl text-xs">
               <Activity className="w-4 h-4 text-blue-400 shrink-0" />
               <span className="text-slate-300">
@@ -334,7 +334,7 @@ export default function AdminKanbanPage() {
             </div>
           </div>
 
-          {/* Toggle Switch para semaforo_publico_activo + Cerrar Sesión */}
+          {/* Public traffic-light Toggle Switch + Sign Out button */}
           <div className="flex items-center gap-5">
             <div className="bg-slate-950/80 border border-slate-800 px-4 py-2 rounded-2xl">
               <ToggleSwitch
@@ -361,7 +361,7 @@ export default function AdminKanbanPage() {
           </div>
         </div>
 
-        {/* Barra de parámetros configurables (Capacidad simultánea y Tiempo promedio de lavado) */}
+        {/* Configurable model parameters bar (concurrent capacity & average wash time) */}
         <div className="max-w-[1600px] mx-auto pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 text-slate-400">
             <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
@@ -418,10 +418,10 @@ export default function AdminKanbanPage() {
         </div>
       </header>
 
-      {/* Tablero Kanban de 4 Columnas */}
+      {/* 4-Column Kanban Board */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-6">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 h-full">
-          {/* Columna 1: Pendiente de Llave */}
+          {/* Column 1: Pending Key */}
           <KanbanColumn
             titulo="Pendiente de Llave"
             subtitulo="Escaneó QR • No suma espera aún"
@@ -437,7 +437,7 @@ export default function AdminKanbanPage() {
             onCancelar={handleCancelar}
           />
 
-          {/* Columna 2: En Espera */}
+          {/* Column 2: Waiting Queue */}
           <KanbanColumn
             titulo="En Espera"
             subtitulo="Llave en caja • Cola FIFO"
@@ -453,7 +453,7 @@ export default function AdminKanbanPage() {
             onCancelar={handleCancelar}
           />
 
-          {/* Columna 3: En Proceso */}
+          {/* Column 3: In Progress (Washing) */}
           <KanbanColumn
             titulo="En Proceso"
             subtitulo={`Autos en pista (${enProceso.length}/${config.capacidad_simultanea} puestos)`}
@@ -469,7 +469,7 @@ export default function AdminKanbanPage() {
             onCancelar={handleCancelar}
           />
 
-          {/* Columna 4: Listos para Retirar */}
+          {/* Column 4: Ready for Pickup */}
           <KanbanColumn
             titulo="Listos para Retirar"
             subtitulo="Lavado finalizado • Esperando retiro"

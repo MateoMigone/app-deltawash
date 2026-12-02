@@ -1,10 +1,10 @@
 import type { TurnoActivo } from "@/types/lavadero";
 
 // ============================================================================
-// PARÁMETROS INICIALES CONFIGURABLES (Sección 2 de la Especificación Técnica)
+// DEFAULT CONFIGURABLE PARAMETERS (Concurrent Capacity Model)
 // ============================================================================
 export const CAPACIDAD_SIMULTANEA_DEFAULT = 4;
-export const TIEMPO_PROMEDIO_LAVADO_DEFAULT = 35; // minutos
+export const TIEMPO_PROMEDIO_LAVADO_DEFAULT = 35; // minutes
 
 export interface ParametrosEstimacion {
   autosEnLavado: number;
@@ -36,8 +36,8 @@ export interface EstimacionTurnoIndividual extends ResultadoEstimacion {
 }
 
 /**
- * Normaliza la cantidad de vehículos en lavado y en cola garantizando que
- * no existan vehículos esperando mientras haya espacios disponibles (Sección 7).
+ * Normalizes washing and queued vehicle counts to guarantee no vehicles remain
+ * waiting while wash bays are still available.
  */
 export function normalizarCantidadesCola(
   autosEnLavadoRaw: number,
@@ -66,14 +66,14 @@ export function normalizarCantidadesCola(
 }
 
 /**
- * Función centralizada de estimación de espera para un nuevo ingreso (Sección 3 y 7).
+ * Centralized wait-time estimation function for an incoming vehicle.
  *
- * Modelo de capacidad de procesamiento y liberación progresiva:
- * - intervaloLiberacion = tiempoPromedioLavado / capacidad (ej: 35 / 4 = 8.75 min)
- * - Caso A (hay capacidad disponible: autosEnLavado < capacidad y autosEnCola === 0):
+ * Concurrent processing capacity & progressive release model:
+ * - intervaloLiberacion = tiempoPromedioLavado / capacidad (e.g. 35 / 4 = 8.75 min)
+ * - Case A (capacity available: autosEnLavado < capacidad and autosEnCola === 0):
  *     esperaMinutos = 0
  *     totalMinutos = tiempoPromedioLavado
- * - Caso B (los espacios están ocupados):
+ * - Case B (all bays occupied):
  *     esperaMinutos = (autosEnCola + 1) * intervaloLiberacion
  *     totalMinutos = esperaMinutos + tiempoPromedioLavado
  */
@@ -96,7 +96,7 @@ export function calcularEspera({
 
   const intervaloLiberacion = tiempoPromedioLavado / capacidad;
 
-  // Caso A: Existe capacidad libre y no hay cola -> comienza inmediatamente
+  // Case A: Free bay capacity with no queue -> wash starts immediately
   if (autosEnLavado < capacidad && autosEnCola === 0) {
     return {
       autosEnLavado,
@@ -114,7 +114,7 @@ export function calcularEspera({
     };
   }
 
-  // Caso B: Los espacios están ocupados -> el nuevo vehículo se ubica al final de la cola
+  // Case B: All bays occupied -> new arrival is placed at the end of the queue
   const posicionEnCola = autosEnCola + 1;
   const esperaMinutos = posicionEnCola * intervaloLiberacion;
   const totalMinutos = esperaMinutos + tiempoPromedioLavado;
@@ -136,8 +136,8 @@ export function calcularEspera({
 }
 
 /**
- * Ordena una lista de turnos respetando estrictamente FIFO (First In, First Out)
- * según la marca de tiempo `creadoEn`.
+ * Sorts a list of active tickets strictly in FIFO (First In, First Out) order
+ * by their `creadoEn` creation timestamp.
  */
 export function ordenarTurnosFIFO(turnos: TurnoActivo[]): TurnoActivo[] {
   return [...turnos].sort((a, b) => {
@@ -148,10 +148,10 @@ export function ordenarTurnosFIFO(turnos: TurnoActivo[]): TurnoActivo[] {
 }
 
 /**
- * Normaliza la lista de turnos activos en memoria según la capacidad simultánea.
- * Los estados "pendiente_llave", "listo" y "cancelado" NO participan en la cola de lavado (Sección 4).
- * Si hay menos de `capacidad` autos en "lavado" y existen autos en "espera",
- * los primeros en "espera" (FIFO) pasan a ocupar los espacios libres.
+ * Normalizes active tickets in memory according to concurrent bay capacity.
+ * Inactive states ("pendiente_llave", "listo", "cancelado") are excluded from the queue.
+ * If fewer than `capacidad` vehicles are in "lavado" while vehicles are in "espera",
+ * the earliest queued vehicles (FIFO) are selected for promotion to free bays.
  */
 export function obtenerColaNormalizada(
   turnos: TurnoActivo[],
@@ -196,9 +196,9 @@ export function obtenerColaNormalizada(
 }
 
 /**
- * Calcula la estimación general del lavadero (para un próximo vehículo que ingrese)
- * a partir de la lista completa de turnos activos.
- * Excluye explícitamente "pendiente_llave", "listo" y "cancelado" (Sección 4).
+ * Computes the overall car wash estimate (for the next incoming vehicle)
+ * from the full active ticket list.
+ * Explicitly excludes "pendiente_llave", "listo", and "cancelado".
  */
 export function calcularEstimacionGeneralLavadero(
   turnos: TurnoActivo[],
@@ -217,18 +217,17 @@ export function calcularEstimacionGeneralLavadero(
 }
 
 /**
- * Calcula la estimación específica para un vehículo registrado (usado en /tracker/[id] y /admin).
+ * Computes the individual estimate for a specific registered vehicle (used in /tracker/[id] and /admin).
  *
- * - Si el vehículo está en "espera" en la posición `idx` (0-based, es decir tiene `idx` vehículos esperando antes):
+ * - If the vehicle is in "espera" at index `idx` (0-based, i.e., `idx` cars waiting ahead):
  *     esperaMinutos = (idx + 1) * intervaloLiberacion
  *     totalMinutos = esperaMinutos + tiempoPromedioLavado
- * - Si el vehículo está en "lavado" (o fue promovido por disponibilidad de capacidad):
+ * - If the vehicle is in "lavado" (or effectively promoted due to free bay capacity):
  *     esperaMinutos = 0
  *     totalMinutos = tiempoPromedioLavado
- * - Si el vehículo está en "pendiente_llave":
- *     No participa en el cálculo de los demás (Sección 4), pero proyecta cuánto esperaría
- *     si entrega la llave en este instante (usando calcularEspera con la carga actual).
- * - Si el vehículo está en "listo" o "cancelado":
+ * - If the vehicle is in "pendiente_llave":
+ *     Does not affect other vehicles' workload, but projects wait time if keys are handed in now.
+ * - If the vehicle is in "listo" or "cancelado":
  *     esperaMinutos = 0, totalMinutos = 0.
  */
 export function calcularEstimacionParaTurno(
@@ -249,7 +248,7 @@ export function calcularEstimacionParaTurno(
   const autosEnLavado = enLavadoEfectivos.length;
   const autosEnCola = enEsperaEfectivos.length;
 
-  // 1. Verificar si está en lavado efectivo
+  // 1. Check if vehicle is effectively washing
   const estaEnLavadoEfectivo = enLavadoEfectivos.some(
     (t) => t.id === turnoObjetivo.id
   );
@@ -274,7 +273,7 @@ export function calcularEstimacionParaTurno(
     };
   }
 
-  // 2. Verificar si está en la cola de espera efectiva (FIFO)
+  // 2. Check if vehicle is in the effective FIFO waiting queue
   const indiceEnCola = enEsperaEfectivos.findIndex(
     (t) => t.id === turnoObjetivo.id
   );
@@ -304,7 +303,7 @@ export function calcularEstimacionParaTurno(
     };
   }
 
-  // 3. Si está en "pendiente_llave": no ocupa lugar aún, pero le informamos la estimación si confirma llave ahora
+  // 3. If in "pendiente_llave": excluded from active workload, but projects wait time if confirmed now
   if (turnoObjetivo.estado === "pendiente_llave") {
     const proyeccion = calcularEspera({
       autosEnLavado,
@@ -324,7 +323,7 @@ export function calcularEstimacionParaTurno(
     };
   }
 
-  // 4. Estado "listo" o "cancelado"
+  // 4. Terminal states ("listo" or "cancelado")
   return {
     turnoId: turnoObjetivo.id,
     estadoEfectivo: turnoObjetivo.estado,
@@ -346,8 +345,8 @@ export function calcularEstimacionParaTurno(
 }
 
 /**
- * Formatea un valor en minutos conservando la precisión decimal cuando existe (ej: 8,75 o 17,5)
- * o mostrándolo entero cuando es exacto (ej: 0 o 35).
+ * Formats a minute value preserving decimal precision when fractional (e.g. 8,75 or 17,5),
+ * or returning a clean integer string when exact (e.g. 0 or 35).
  */
 export function formatearMinutosDecimal(minutos: number): string {
   if (Number.isInteger(minutos)) {

@@ -17,7 +17,7 @@ export default function CheckinPage() {
   const [enviando, setEnviando] = useState(false);
 
   const handlePatenteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Convierte a mayúsculas automáticamente y solo permite letras y números
+    // Auto-uppercase and allow alphanumeric characters only
     const valorNormalizado = e.target.value
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "")
@@ -41,7 +41,7 @@ export default function CheckinPage() {
       guardarTurnoLocal(nuevoTurnoId, patente);
       router.push(`/tracker/${nuevoTurnoId}`);
     } catch (err) {
-      console.error("Error al registrar turno:", err);
+      console.error("Failed to create check-in ticket:", err);
       setError(
         "No pudimos registrar tu auto en este momento. Intentá nuevamente."
       );
@@ -51,7 +51,7 @@ export default function CheckinPage() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between px-6 py-8 max-w-md mx-auto w-full">
-      {/* Encabezado minimalista + Banner de recuperación si ya tenía un turno activo */}
+      {/* Minimal header + active ticket recovery banner if customer already checked in */}
       <div className="space-y-4">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -72,7 +72,7 @@ export default function CheckinPage() {
         <TurnoActivoBanner />
       </div>
 
-      {/* Formulario ultra minimalista */}
+      {/* Minimalist check-in form */}
       <section className="my-auto py-6 space-y-6">
         <div className="space-y-1.5 text-center">
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
@@ -84,7 +84,7 @@ export default function CheckinPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Input Gigante para Patente */}
+          {/* Giant license plate input */}
           <div className="space-y-2">
             <label
               htmlFor="patente-input"
@@ -107,7 +107,7 @@ export default function CheckinPage() {
             />
           </div>
 
-          {/* Input Opcional para WhatsApp */}
+          {/* Optional WhatsApp phone input */}
           <Input
             id="telefono-input"
             type="tel"
@@ -119,7 +119,7 @@ export default function CheckinPage() {
             helperText="Para avisarte cuando tu auto esté listo."
           />
 
-          {/* Botón de envío */}
+          {/* Submit button */}
           <div className="pt-2">
             <Button
               type="submit"
@@ -135,7 +135,7 @@ export default function CheckinPage() {
         </form>
       </section>
 
-      {/* Pie con recordatorio de llave */}
+      {/* Footer note */}
       <footer className="text-center text-xs text-slate-500 pt-4">
         Al confirmar, verás en vivo el estado de tu lavado desde tu celular.
       </footer>

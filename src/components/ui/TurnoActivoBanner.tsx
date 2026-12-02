@@ -15,10 +15,10 @@ export function TurnoActivoBanner() {
     const guardado = obtenerTurnoLocal();
     if (!guardado?.id) return;
 
-    // Verificar en tiempo real si el turno guardado sigue activo en Firestore
+    // Verify in real time whether the saved ticket is still active in Firestore
     const unsub = suscribirTurnoPorId(guardado.id, (turnoEnVivo) => {
       if (!turnoEnVivo) {
-        // El auto ya fue entregado y borrado de turnos_activos: limpiamos localStorage
+        // Vehicle was already delivered or cancelled and removed from turnos_activos: clear localStorage
         limpiarTurnoLocal();
         setTurnoActivo(null);
         return;

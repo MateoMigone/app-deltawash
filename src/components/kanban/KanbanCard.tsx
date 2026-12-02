@@ -59,7 +59,7 @@ export function KanbanCard({
     }
   };
 
-  // Formateo simple de hora de ingreso
+  // Simple check-in time formatting
   const horaIngreso = turno.creadoEn
     ? turno.creadoEn.toDate().toLocaleTimeString("es-AR", {
         hour: "2-digit",
@@ -69,7 +69,7 @@ export function KanbanCard({
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-md hover:border-slate-700 transition-all space-y-3.5">
-      {/* Cabecera: Chapa Patente estilo Mercosur + Hora */}
+      {/* Header: Mercosur-style license plate + check-in time */}
       <div className="flex items-center justify-between gap-2">
         <div className="inline-flex flex-col bg-white text-slate-950 rounded-lg overflow-hidden border-2 border-slate-300 shadow-sm min-w-[125px]">
           <div className="bg-blue-700 text-[9px] text-white font-bold tracking-widest text-center py-0.5 uppercase">
@@ -96,7 +96,7 @@ export function KanbanCard({
         </div>
       </div>
 
-      {/* Estimación de tiempos (Espera vs Total) para vehículos activos */}
+      {/* Wait vs. total time estimates for active vehicles */}
       {estimacion && turno.estado !== "listo" && (
         <div className="grid grid-cols-2 gap-2 bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 text-xs">
           <div>
@@ -124,7 +124,7 @@ export function KanbanCard({
         </div>
       )}
 
-      {/* Teléfono de contacto (si el cliente lo ingresó) */}
+      {/* Contact phone number (if provided by customer) */}
       {turno.telefono ? (
         <div className="flex items-center gap-2 text-xs text-slate-300 bg-slate-800/40 px-3 py-1.5 rounded-lg border border-slate-800">
           <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -136,7 +136,7 @@ export function KanbanCard({
         </div>
       )}
 
-      {/* Acción principal según la columna actual + opción de Cancelar */}
+      {/* Primary state transition action + Cancel option */}
       <div className="pt-1 space-y-2">
         {turno.estado === "pendiente_llave" && (
           <Button

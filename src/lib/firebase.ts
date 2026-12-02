@@ -11,7 +11,7 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-// Patrón Singleton para evitar múltiples inicializaciones en Next.js (Hot Reload / SSR)
+// Singleton pattern to prevent duplicate Firebase initialization in Next.js (Hot Reload / SSR)
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
 export const db = getFirestore(app);

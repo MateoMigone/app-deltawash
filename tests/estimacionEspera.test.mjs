@@ -9,7 +9,7 @@ import {
   TIEMPO_PROMEDIO_LAVADO_DEFAULT,
 } from "../src/lib/estimacionEspera.ts";
 
-function crearTurnoMock(id, estado, msOffset) {
+function createMockTurn(id, estado, msOffset) {
   return {
     id,
     patente: `AA${id}BB`,
@@ -20,15 +20,15 @@ function crearTurnoMock(id, estado, msOffset) {
   };
 }
 
-describe("Modelo de estimación de espera (capacidad simultánea y liberación progresiva)", () => {
-  it("usa los parámetros iniciales por defecto (capacidad=4, lavado=35 min, intervalo=8.75 min)", () => {
+describe("Wait-time estimation model (concurrent capacity & progressive release)", () => {
+  it("uses default initial parameters (capacity=4, washTime=35 min, interval=8.75 min)", () => {
     assert.equal(CAPACIDAD_SIMULTANEA_DEFAULT, 4);
     assert.equal(TIEMPO_PROMEDIO_LAVADO_DEFAULT, 35);
     const res = calcularEspera({ autosEnLavado: 0, autosEnCola: 0 });
     assert.equal(res.intervaloLiberacion, 8.75);
   });
 
-  it("retorna 0 min de espera y 35 min total cuando el lavadero está vacío o con 1, 2 o 3 autos lavándose", () => {
+  it("returns 0 min wait and 35 min total when empty or with 1, 2, or 3 cars washing", () => {
     for (const autosEnLavado of [0, 1, 2, 3]) {
       const res = calcularEspera({ autosEnLavado, autosEnCola: 0 });
       assert.equal(res.esperaMinutos, 0);
@@ -37,8 +37,8 @@ describe("Modelo de estimación de espera (capacidad simultánea y liberación p
     }
   });
 
-  it("calcula correctamente la espera y el total con 4 autos lavándose y 0 a 7 vehículos en cola", () => {
-    const casosEsperados = [
+  it("calculates start wait and total time accurately with 4 cars washing and 0 to 7 queued", () => {
+    const expectedCases = [
       { cola: 0, espera: 8.75, total: 43.75 },
       { cola: 1, espera: 17.5, total: 52.5 },
       { cola: 2, espera: 26.25, total: 61.25 },
@@ -49,21 +49,21 @@ describe("Modelo de estimación de espera (capacidad simultánea y liberación p
       { cola: 7, espera: 70, total: 105 },
     ];
 
-    for (const caso of casosEsperados) {
-      const res = calcularEspera({ autosEnLavado: 4, autosEnCola: caso.cola });
-      assert.equal(res.esperaMinutos, caso.espera);
-      assert.equal(res.totalMinutos, caso.total);
+    for (const testCase of expectedCases) {
+      const res = calcularEspera({ autosEnLavado: 4, autosEnCola: testCase.cola });
+      assert.equal(res.esperaMinutos, testCase.espera);
+      assert.equal(res.totalMinutos, testCase.total);
       assert.equal(res.hayCapacidadDisponible, false);
     }
   });
 
-  it("excluye vehículos en estado 'listo', 'pendiente_llave' y 'cancelado' del cálculo de carga", () => {
+  it("excludes 'listo', 'pendiente_llave', and 'cancelado' vehicles from workload calculation", () => {
     const turnos = [
-      crearTurnoMock("1", "lavado", 1000),
-      crearTurnoMock("2", "lavado", 2000),
-      crearTurnoMock("3", "listo", 3000),
-      crearTurnoMock("4", "cancelado", 4000),
-      crearTurnoMock("5", "pendiente_llave", 5000),
+      createMockTurn("1", "lavado", 1000),
+      createMockTurn("2", "lavado", 2000),
+      createMockTurn("3", "listo", 3000),
+      createMockTurn("4", "cancelado", 4000),
+      createMockTurn("5", "pendiente_llave", 5000),
     ];
 
     const res = calcularEstimacionGeneralLavadero(turnos, 4, 35);
@@ -73,17 +73,17 @@ describe("Modelo de estimación de espera (capacidad simultánea y liberación p
     assert.equal(res.totalMinutos, 35);
   });
 
-  it("al finalizar un auto con cola pendiente, promueve al primero en espera (FIFO) y recalcula el resto", () => {
+  it("promotes the first queued vehicle (FIFO) to washing and recalculates estimates when a wash finishes", () => {
     const turnos = [
-      crearTurnoMock("1", "lavado", 1000),
-      crearTurnoMock("2", "lavado", 2000),
-      crearTurnoMock("3", "lavado", 3000),
-      crearTurnoMock("4", "lavado", 4000),
-      crearTurnoMock("5", "espera", 5000),
-      crearTurnoMock("6", "espera", 6000),
+      createMockTurn("1", "lavado", 1000),
+      createMockTurn("2", "lavado", 2000),
+      createMockTurn("3", "lavado", 3000),
+      createMockTurn("4", "lavado", 4000),
+      createMockTurn("5", "espera", 5000),
+      createMockTurn("6", "espera", 6000),
     ];
 
-    // Antes de finalizar T1
+    // Before T1 finishes
     assert.equal(
       calcularEstimacionParaTurno(turnos[4], turnos, 4, 35).esperaMinutos,
       8.75
@@ -93,13 +93,13 @@ describe("Modelo de estimación de espera (capacidad simultánea y liberación p
       17.5
     );
 
-    // Finaliza T1
+    // T1 finishes washing
     turnos[0].estado = "listo";
-    const normalizacion = obtenerColaNormalizada(turnos, 4);
-    assert.equal(normalizacion.turnosParaPromoverALavado.length, 1);
-    assert.equal(normalizacion.turnosParaPromoverALavado[0].id, "5");
+    const normalized = obtenerColaNormalizada(turnos, 4);
+    assert.equal(normalized.turnosParaPromoverALavado.length, 1);
+    assert.equal(normalized.turnosParaPromoverALavado[0].id, "5");
 
-    // Se aplica la promoción en estado
+    // Apply promotion to washing state
     turnos[4].estado = "lavado";
 
     const estT5 = calcularEstimacionParaTurno(turnos[4], turnos, 4, 35);
@@ -111,14 +111,14 @@ describe("Modelo de estimación de espera (capacidad simultánea y liberación p
     assert.equal(estT6.totalMinutos, 43.75);
   });
 
-  it("al cancelar un auto en espera, actualiza posiciones y estimaciones de los restantes", () => {
+  it("updates remaining queue positions and wait estimates when a queued vehicle is cancelled", () => {
     let turnos = [
-      crearTurnoMock("1", "lavado", 1000),
-      crearTurnoMock("2", "lavado", 2000),
-      crearTurnoMock("3", "lavado", 3000),
-      crearTurnoMock("4", "lavado", 4000),
-      crearTurnoMock("5", "espera", 5000),
-      crearTurnoMock("6", "espera", 6000),
+      createMockTurn("1", "lavado", 1000),
+      createMockTurn("2", "lavado", 2000),
+      createMockTurn("3", "lavado", 3000),
+      createMockTurn("4", "lavado", 4000),
+      createMockTurn("5", "espera", 5000),
+      createMockTurn("6", "espera", 6000),
     ];
 
     turnos = turnos.filter((t) => t.id !== "5");
@@ -131,14 +131,14 @@ describe("Modelo de estimación de espera (capacidad simultánea y liberación p
     assert.equal(estT6.totalMinutos, 43.75);
   });
 
-  it("al cancelar un auto en lavado, libera capacidad y promueve al primero de la cola FIFO", () => {
+  it("frees bay capacity and promotes the first queued vehicle (FIFO) when a washing vehicle is cancelled", () => {
     const turnos = [
-      crearTurnoMock("1", "lavado", 1000),
-      crearTurnoMock("2", "lavado", 2000),
-      crearTurnoMock("3", "lavado", 3000),
-      crearTurnoMock("4", "lavado", 4000),
-      crearTurnoMock("5", "espera", 5000),
-      crearTurnoMock("6", "espera", 6000),
+      createMockTurn("1", "lavado", 1000),
+      createMockTurn("2", "lavado", 2000),
+      createMockTurn("3", "lavado", 3000),
+      createMockTurn("4", "lavado", 4000),
+      createMockTurn("5", "espera", 5000),
+      createMockTurn("6", "espera", 6000),
     ];
 
     turnos[1].estado = "cancelado";
@@ -155,16 +155,16 @@ describe("Modelo de estimación de espera (capacidad simultánea y liberación p
     assert.equal(estT6.esperaMinutos, 8.75);
   });
 
-  it("recalcula las estimaciones al modificar el tiempo promedio de lavado o la capacidad", () => {
+  it("recalculates estimates dynamically when average wash time or bay capacity changes", () => {
     const turnos = [
-      crearTurnoMock("1", "lavado", 1000),
-      crearTurnoMock("2", "lavado", 2000),
-      crearTurnoMock("3", "lavado", 3000),
-      crearTurnoMock("4", "lavado", 4000),
-      crearTurnoMock("5", "espera", 5000),
+      createMockTurn("1", "lavado", 1000),
+      createMockTurn("2", "lavado", 2000),
+      createMockTurn("3", "lavado", 3000),
+      createMockTurn("4", "lavado", 4000),
+      createMockTurn("5", "espera", 5000),
     ];
 
-    // Promedio de 40 min con 4 puestos -> intervalo = 10 min
+    // 40 min average with 4 bays -> 10 min release interval
     const resGeneral = calcularEstimacionGeneralLavadero(turnos, 4, 40);
     assert.equal(resGeneral.intervaloLiberacion, 10);
     assert.equal(resGeneral.esperaMinutos, 20);

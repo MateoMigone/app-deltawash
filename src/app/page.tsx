@@ -61,16 +61,16 @@ export default function SemaforoPublicoPage() {
     };
   }, []);
 
-  // Cálculo centralizado basado en capacidad simultánea (4) y liberación progresiva (35 / 4 = 8,75 min)
-  // Excluye "pendiente_llave", "listo" y "cancelado"
+  // Centralized calculation based on concurrent capacity (4) and progressive release (35 / 4 = 8.75 min)
+  // Excludes "pendiente_llave", "listo", and "cancelado"
   const estimacion = calcularEstimacionGeneralLavadero(
     turnos,
     config.capacidad_simultanea,
     config.minutos_promedio_por_auto
   );
 
-  // Determinación de color del semáforo según tiempo de espera para iniciar lavado:
-  // Verde: < 20 min | Amarillo: 20-45 min | Rojo: > 45 min
+  // Traffic-light color thresholds based on estimated start wait:
+  // Green: < 20 min | Yellow: 20-45 min | Red: > 45 min
   const obtenerEstiloSemaforo = (minutosEspera: number) => {
     if (minutosEspera < 20) {
       return {
@@ -106,7 +106,7 @@ export default function SemaforoPublicoPage() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between px-6 py-10 max-w-md mx-auto w-full">
-      {/* Cabecera de marca */}
+      {/* Brand header */}
       <div className="space-y-4">
         <header className="flex items-center justify-center gap-2.5 pt-2">
           <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
@@ -122,11 +122,11 @@ export default function SemaforoPublicoPage() {
           </div>
         </header>
 
-        {/* Recuperación de turno activo si el cliente cerró la pestaña por error */}
+        {/* Active ticket recovery banner in case the customer closed their tab */}
         <TurnoActivoBanner />
       </div>
 
-      {/* Cuerpo central: Semáforo Público */}
+      {/* Main section: Public Traffic Light */}
       <section className="my-auto py-8 flex flex-col items-center text-center">
         {cargando ? (
           <div className="flex flex-col items-center gap-4 py-12">
@@ -137,7 +137,7 @@ export default function SemaforoPublicoPage() {
           </div>
         ) : config.semaforo_publico_activo ? (
           <div className="flex flex-col items-center w-full space-y-7">
-            {/* Indicador gigante del semáforo (Muestra la espera para iniciar lavado) */}
+            {/* Large traffic-light status indicator (shows wait time before wash starts) */}
             <div className="relative flex items-center justify-center">
               <div
                 className={`w-48 h-48 sm:w-56 sm:h-56 rounded-full ${estiloSemaforo.bgCircle} ${estiloSemaforo.glow} ring-8 ${estiloSemaforo.ring} flex flex-col items-center justify-center transition-all duration-500 px-4`}
@@ -157,7 +157,7 @@ export default function SemaforoPublicoPage() {
               </div>
             </div>
 
-            {/* Etiqueta y textos diferenciados: Espera vs Tiempo Total */}
+            {/* Status badge and breakdown: Start Wait vs. Total Time */}
             <div className="space-y-3 w-full">
               <span
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold border ${estiloSemaforo.badge}`}
@@ -172,7 +172,7 @@ export default function SemaforoPublicoPage() {
                   : `Demora estimada: ~${estimacion.esperaMinutosRedondeado} minutos`}
               </h1>
 
-              {/* Desglose claro: Tiempo de Espera vs Tiempo Total (Sección 10) */}
+              {/* Clear breakdown: Start Wait vs. Total Time */}
               <div className="grid grid-cols-2 gap-3 pt-2 text-left">
                 <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
@@ -203,7 +203,7 @@ export default function SemaforoPublicoPage() {
                 </div>
               </div>
 
-              {/* Estado de ocupación actual (Vehículos en lavado y en espera - Sección 10) */}
+              {/* Current occupancy indicators (vehicles washing and waiting) */}
               <div className="grid grid-cols-2 gap-3 text-left">
                 <div className="bg-slate-900/50 border border-slate-800/80 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5">
                   <Droplets className="w-4 h-4 text-sky-400 shrink-0" />
@@ -240,7 +240,7 @@ export default function SemaforoPublicoPage() {
             </div>
           </div>
         ) : (
-          /* Estado cuando semaforo_publico_activo es false */
+          /* Fallback view when semaforo_publico_activo is false */
           <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-8 w-full space-y-5 shadow-xl">
             <div className="w-20 h-20 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto">
               <Sparkles className="w-10 h-10 text-emerald-400" />
@@ -266,7 +266,7 @@ export default function SemaforoPublicoPage() {
         )}
       </section>
 
-      {/* Pie informativo (Sin ningún botón para anotarse desde aquí) */}
+      {/* Footer note (intentionally no remote join button from the public landing page) */}
       <footer className="text-center space-y-2 border-t border-slate-900 pt-6">
         <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
           <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />

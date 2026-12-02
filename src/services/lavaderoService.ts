@@ -25,7 +25,7 @@ import {
   ordenarTurnosFIFO,
 } from "@/lib/estimacionEspera";
 
-// Nombres de colecciones y documentos en Firestore
+// Firestore collection and document identifiers
 export const COLECCION_TURNOS_ACTIVOS = "turnos_activos";
 export const COLECCION_HISTORIAL = "historial_lavados";
 export const COLECCION_CONFIGURACION = "configuracion";
@@ -38,8 +38,8 @@ export const CONFIGURACION_POR_DEFECTO: ConfiguracionGlobal = {
 };
 
 /**
- * Helper interno para obtener los turnos activos actuales ordenados FIFO
- * si no fueron provistos por parámetro.
+ * Internal helper to fetch a FIFO-sorted snapshot of active tickets
+ * when not provided by the caller.
  */
 async function obtenerTurnosActivosSnapshot(): Promise<TurnoActivo[]> {
   const q = query(
@@ -61,8 +61,8 @@ async function obtenerTurnosActivosSnapshot(): Promise<TurnoActivo[]> {
 }
 
 /**
- * 1. Crear nuevo turno al escanear el QR en /checkin
- * Estado inicial: "pendiente_llave" (no participa en el cálculo de espera hasta entregar llave)
+ * 1. Create a new check-in ticket after scanning the QR code on /checkin.
+ * Initial state: "pendiente_llave" (excluded from wait estimates until keys are handed over).
  */
 export async function crearTurnoCheckin(
   patenteInput: string,
@@ -86,7 +86,7 @@ export async function crearTurnoCheckin(
 }
 
 /**
- * 2. Suscripción en tiempo real a todos los turnos activos (ordenados FIFO por creadoEn)
+ * 2. Real-time subscription to all active tickets ordered FIFO by `creadoEn`.
  */
 export function suscribirTurnosActivos(
   callback: (turnos: TurnoActivo[]) => void,
@@ -114,14 +114,14 @@ export function suscribirTurnosActivos(
       callback(ordenarTurnosFIFO(turnos));
     },
     (error) => {
-      console.error("Error escuchando turnos_activos:", error);
+      console.error("Error subscribing to turnos_activos:", error);
       onError?.(error);
     }
   );
 }
 
 /**
- * 3. Suscripción en tiempo real a un turno específico por ID
+ * 3. Real-time subscription to a single ticket document by ID.
  */
 export function suscribirTurnoPorId(
   turnoId: string,
@@ -148,17 +148,17 @@ export function suscribirTurnoPorId(
       });
     },
     (error) => {
-      console.error(`Error escuchando el turno ${turnoId}:`, error);
+      console.error(`Error subscribing to ticket ${turnoId}:`, error);
       onError?.(error);
     }
   );
 }
 
 /**
- * 4. Confirmar recepción de llave física en caja:
- * - Si hay capacidad disponible (< capacidad autos en lavado y 0 en espera),
- *   el vehículo comienza a lavarse inmediatamente ("lavado").
- * - Si los puestos están ocupados, ingresa a la cola ("espera") en orden FIFO.
+ * 4. Confirm physical key handoff at the cashier desk:
+ * - If bay capacity is available (< capacity washing and 0 waiting),
+ *   the vehicle starts washing immediately ("lavado").
+ * - Otherwise, it enters the FIFO waiting queue ("espera").
  */
 export async function confirmarRecepcionLlave(
   turnoId: string,
@@ -171,7 +171,7 @@ export async function confirmarRecepcionLlave(
 
   const batch = writeBatch(db);
 
-  // Si había autos en espera con capacidad libre, normalizarlos primero
+  // Normalize any queued vehicles first if bay capacity is unexpectedly free
   for (const t of turnosParaPromoverALavado) {
     batch.update(doc(db, COLECCION_TURNOS_ACTIVOS, t.id), {
       estado: "lavado" satisfies EstadoTurno,
@@ -195,7 +195,7 @@ export async function confirmarRecepcionLlave(
 }
 
 /**
- * 5. Cambiar estado de un turno manualmente (ej. Pasar a Lavado)
+ * 5. Manually transition a ticket state (e.g. Move to Washing).
  */
 export async function cambiarEstadoTurno(
   turnoId: string,
@@ -211,11 +211,10 @@ export async function cambiarEstadoTurno(
 }
 
 /**
- * 6. Marcar auto como "listo" (Finalizar lavado - Sección 5):
- * 1. El vehículo deja de contar como vehículo en proceso ("listo").
- * 2. Se actualiza la cantidad de espacios ocupados.
- * 3. Si hay vehículos esperando en "espera", el primero de la cola FIFO pasa automáticamente a "lavado".
- * 4. Incluye el bloque comentado para el futuro Webhook de WhatsApp.
+ * 6. Mark a vehicle as "listo" (Wash completed):
+ * - Marks the vehicle as ready for pickup, freeing its wash bay.
+ * - Atomically promotes the first waiting vehicle (FIFO) to "lavado".
+ * - Preserves the placeholder block for a future WhatsApp Webhook integration.
  */
 export async function marcarTurnoListo(
   turno: TurnoActivo,
@@ -225,7 +224,7 @@ export async function marcarTurnoListo(
   const lista = turnosActuales ?? (await obtenerTurnosActivosSnapshot());
   const ordenados = ordenarTurnosFIFO(lista);
 
-  // Vehículos que siguen en lavado (excluyendo el que acaba de finalizar)
+  // Vehicles remaining in wash bays (excluding the one just completed)
   const restantesEnLavado = ordenados.filter(
     (t) => t.estado === "lavado" && t.id !== turno.id
   );
@@ -238,13 +237,13 @@ export async function marcarTurnoListo(
 
   const batch = writeBatch(db);
 
-  // 1. Marcar el vehículo actual como "listo"
+  // 1. Mark current vehicle as ready
   const docRef = doc(db, COLECCION_TURNOS_ACTIVOS, turno.id);
   batch.update(docRef, {
     estado: "listo" satisfies EstadoTurno,
   });
 
-  // 2. Promover automáticamente al primero (o primeros) de la cola FIFO a "lavado"
+  // 2. Automatically promote the next queued vehicle(s) in FIFO order to washing
   for (const siguiente of promovidosALavado) {
     batch.update(doc(db, COLECCION_TURNOS_ACTIVOS, siguiente.id), {
       estado: "lavado" satisfies EstadoTurno,
@@ -255,7 +254,7 @@ export async function marcarTurnoListo(
   await batch.commit();
 
   // ============================================================================
-  // FUTURA INTEGRACIÓN CON WHATSAPP API (WEBHOOK)
+  // FUTURE WHATSAPP API INTEGRATION (WEBHOOK)
   // ============================================================================
   // if (turno.telefono) {
   //   try {
@@ -270,17 +269,16 @@ export async function marcarTurnoListo(
   //       }),
   //     });
   //   } catch (webhookError) {
-  //     console.error("Error al enviar notificación de WhatsApp:", webhookError);
+  //     console.error("Failed to trigger WhatsApp notification webhook:", webhookError);
   //   }
   // }
   // ============================================================================
 }
 
 /**
- * 7. Cancelar un turno activo (en "pendiente_llave", "espera" o "lavado" - Sección 4, 6 y 11):
- * - Lo registra en historial_lavados con estado "cancelado" y lo retira de turnos_activos.
- * - Si el vehículo cancelado estaba en "lavado" y hay autos en "espera",
- *   libera capacidad y promueve automáticamente al primero de la cola FIFO a "lavado".
+ * 7. Cancel an active ticket (from "pendiente_llave", "espera", or "lavado"):
+ * - Archives the record in `historial_lavados` with state "cancelado" and deletes it from `turnos_activos`.
+ * - If a wash bay was freed while vehicles are waiting, automatically promotes the first queued vehicle (FIFO).
  */
 export async function cancelarTurno(
   turno: TurnoActivo,
@@ -315,7 +313,7 @@ export async function cancelarTurno(
 
   batch.delete(turnoActivoRef);
 
-  // Si liberó un puesto de lavado, promover al primero de la cola FIFO
+  // Promote the next FIFO vehicle if bay capacity was freed
   for (const siguiente of promovidosALavado) {
     batch.update(doc(db, COLECCION_TURNOS_ACTIVOS, siguiente.id), {
       estado: "lavado" satisfies EstadoTurno,
@@ -327,8 +325,8 @@ export async function cancelarTurno(
 }
 
 /**
- * 8. Normalizar la cola en Firestore si existen vehículos en "espera" mientras hay
- * capacidad de lavado libre (Sección 7).
+ * 8. Normalize the Firestore queue whenever vehicles remain in "espera"
+ * while wash bays are available.
  */
 export async function normalizarColaEnFirestore(
   turnosActuales: TurnoActivo[],
@@ -356,7 +354,7 @@ export async function normalizarColaEnFirestore(
 }
 
 /**
- * 9. Entregar vehículo finalizado (Mueve de turnos_activos a historial_lavados de forma atómica)
+ * 9. Deliver a completed vehicle (atomically moves ticket from `turnos_activos` to `historial_lavados`).
  */
 export async function entregarTurno(turno: TurnoActivo): Promise<void> {
   const batch = writeBatch(db);
@@ -378,8 +376,8 @@ export async function entregarTurno(turno: TurnoActivo): Promise<void> {
 }
 
 /**
- * 10. Suscripción en tiempo real a la configuración global
- * (Semáforo Público, Tiempo Promedio de Lavado y Capacidad Simultánea)
+ * 10. Real-time subscription to global configuration
+ * (public traffic-light toggle, average wash time, and concurrent bay capacity).
  */
 export function suscribirConfiguracionGlobal(
   callback: (config: ConfiguracionGlobal) => void,
@@ -396,7 +394,7 @@ export function suscribirConfiguracionGlobal(
       }
       const data = docSnap.data();
 
-      // Priorizar tiempo_promedio_lavado o minutos_promedio_por_auto (default: 35 min)
+      // Prefer `tiempo_promedio_lavado` or fallback to `minutos_promedio_por_auto` (default: 35 min)
       const minutosPromedio =
         typeof data.tiempo_promedio_lavado === "number" &&
         data.tiempo_promedio_lavado > 0
@@ -422,14 +420,14 @@ export function suscribirConfiguracionGlobal(
       });
     },
     (error) => {
-      console.error("Error escuchando configuracion global:", error);
+      console.error("Error subscribing to global configuration:", error);
       onError?.(error);
     }
   );
 }
 
 /**
- * 11. Actualizar el interruptor de Semáforo Público desde el Header de /admin
+ * 11. Toggle the public traffic-light indicator from the /admin header.
  */
 export async function actualizarSemaforoPublico(
   activo: boolean
@@ -445,7 +443,7 @@ export async function actualizarSemaforoPublico(
 }
 
 /**
- * 12. Actualizar los parámetros del modelo de estimación (Tiempo promedio de lavado y Capacidad)
+ * 12. Update wait-time estimation model parameters (average wash duration and concurrent capacity).
  */
 export async function actualizarParametrosEstimacion(
   minutosPromedioLavado: number,
