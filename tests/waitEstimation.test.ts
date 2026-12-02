@@ -1,5 +1,5 @@
-import { describe, it } from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
+import type { Timestamp } from "firebase/firestore";
 import {
   calcularEspera,
   calcularEstimacionGeneralLavadero,
@@ -7,33 +7,42 @@ import {
   obtenerColaNormalizada,
   CAPACIDAD_SIMULTANEA_DEFAULT,
   TIEMPO_PROMEDIO_LAVADO_DEFAULT,
-} from "../src/lib/waitEstimation.ts";
+} from "@/lib/waitEstimation";
+import type { EstadoTurno, TurnoActivo } from "@/types/carWash";
 
-function createMockTurn(id, estado, msOffset) {
+function createMockTurn(
+  id: string,
+  estado: EstadoTurno,
+  msOffset: number
+): TurnoActivo {
+  const createdAt = {
+    toMillis: () => 1700000000000 + msOffset,
+    toDate: () => new Date(1700000000000 + msOffset),
+  } as unknown as Timestamp;
+
   return {
     id,
     patente: `AA${id}BB`,
     estado,
-    creadoEn: {
-      toMillis: () => 1700000000000 + msOffset,
-    },
+    creadoEn: createdAt,
   };
 }
 
 describe("Wait-time estimation model (concurrent capacity & progressive release)", () => {
   it("uses default initial parameters (capacity=4, washTime=35 min, interval=8.75 min)", () => {
-    assert.equal(CAPACIDAD_SIMULTANEA_DEFAULT, 4);
-    assert.equal(TIEMPO_PROMEDIO_LAVADO_DEFAULT, 35);
+    expect(CAPACIDAD_SIMULTANEA_DEFAULT).toBe(4);
+    expect(TIEMPO_PROMEDIO_LAVADO_DEFAULT).toBe(35);
+
     const res = calcularEspera({ autosEnLavado: 0, autosEnCola: 0 });
-    assert.equal(res.intervaloLiberacion, 8.75);
+    expect(res.intervaloLiberacion).toBe(8.75);
   });
 
   it("returns 0 min wait and 35 min total when empty or with 1, 2, or 3 cars washing", () => {
     for (const autosEnLavado of [0, 1, 2, 3]) {
       const res = calcularEspera({ autosEnLavado, autosEnCola: 0 });
-      assert.equal(res.esperaMinutos, 0);
-      assert.equal(res.totalMinutos, 35);
-      assert.equal(res.hayCapacidadDisponible, true);
+      expect(res.esperaMinutos).toBe(0);
+      expect(res.totalMinutos).toBe(35);
+      expect(res.hayCapacidadDisponible).toBe(true);
     }
   });
 
@@ -50,10 +59,13 @@ describe("Wait-time estimation model (concurrent capacity & progressive release)
     ];
 
     for (const testCase of expectedCases) {
-      const res = calcularEspera({ autosEnLavado: 4, autosEnCola: testCase.cola });
-      assert.equal(res.esperaMinutos, testCase.espera);
-      assert.equal(res.totalMinutos, testCase.total);
-      assert.equal(res.hayCapacidadDisponible, false);
+      const res = calcularEspera({
+        autosEnLavado: 4,
+        autosEnCola: testCase.cola,
+      });
+      expect(res.esperaMinutos).toBe(testCase.espera);
+      expect(res.totalMinutos).toBe(testCase.total);
+      expect(res.hayCapacidadDisponible).toBe(false);
     }
   });
 
@@ -67,10 +79,10 @@ describe("Wait-time estimation model (concurrent capacity & progressive release)
     ];
 
     const res = calcularEstimacionGeneralLavadero(turnos, 4, 35);
-    assert.equal(res.autosEnLavado, 2);
-    assert.equal(res.autosEnCola, 0);
-    assert.equal(res.esperaMinutos, 0);
-    assert.equal(res.totalMinutos, 35);
+    expect(res.autosEnLavado).toBe(2);
+    expect(res.autosEnCola).toBe(0);
+    expect(res.esperaMinutos).toBe(0);
+    expect(res.totalMinutos).toBe(35);
   });
 
   it("promotes the first queued vehicle (FIFO) to washing and recalculates estimates when a wash finishes", () => {
@@ -84,31 +96,29 @@ describe("Wait-time estimation model (concurrent capacity & progressive release)
     ];
 
     // Before T1 finishes
-    assert.equal(
-      calcularEstimacionParaTurno(turnos[4], turnos, 4, 35).esperaMinutos,
-      8.75
-    );
-    assert.equal(
-      calcularEstimacionParaTurno(turnos[5], turnos, 4, 35).esperaMinutos,
-      17.5
-    );
+    expect(
+      calcularEstimacionParaTurno(turnos[4], turnos, 4, 35).esperaMinutos
+    ).toBe(8.75);
+    expect(
+      calcularEstimacionParaTurno(turnos[5], turnos, 4, 35).esperaMinutos
+    ).toBe(17.5);
 
     // T1 finishes washing
     turnos[0].estado = "listo";
     const normalized = obtenerColaNormalizada(turnos, 4);
-    assert.equal(normalized.turnosParaPromoverALavado.length, 1);
-    assert.equal(normalized.turnosParaPromoverALavado[0].id, "5");
+    expect(normalized.turnosParaPromoverALavado).toHaveLength(1);
+    expect(normalized.turnosParaPromoverALavado[0].id).toBe("5");
 
     // Apply promotion to washing state
     turnos[4].estado = "lavado";
 
     const estT5 = calcularEstimacionParaTurno(turnos[4], turnos, 4, 35);
     const estT6 = calcularEstimacionParaTurno(turnos[5], turnos, 4, 35);
-    assert.equal(estT5.estadoEfectivo, "lavado");
-    assert.equal(estT5.esperaMinutos, 0);
-    assert.equal(estT6.posicionEnCola, 1);
-    assert.equal(estT6.esperaMinutos, 8.75);
-    assert.equal(estT6.totalMinutos, 43.75);
+    expect(estT5.estadoEfectivo).toBe("lavado");
+    expect(estT5.esperaMinutos).toBe(0);
+    expect(estT6.posicionEnCola).toBe(1);
+    expect(estT6.esperaMinutos).toBe(8.75);
+    expect(estT6.totalMinutos).toBe(43.75);
   });
 
   it("updates remaining queue positions and wait estimates when a queued vehicle is cancelled", () => {
@@ -123,12 +133,12 @@ describe("Wait-time estimation model (concurrent capacity & progressive release)
 
     turnos = turnos.filter((t) => t.id !== "5");
 
-    const turno6 = turnos.find((t) => t.id === "6");
+    const turno6 = turnos.find((t) => t.id === "6")!;
     const estT6 = calcularEstimacionParaTurno(turno6, turnos, 4, 35);
-    assert.equal(estT6.posicionEnCola, 1);
-    assert.equal(estT6.vehiculosEsperandoAntes, 0);
-    assert.equal(estT6.esperaMinutos, 8.75);
-    assert.equal(estT6.totalMinutos, 43.75);
+    expect(estT6.posicionEnCola).toBe(1);
+    expect(estT6.vehiculosEsperandoAntes).toBe(0);
+    expect(estT6.esperaMinutos).toBe(8.75);
+    expect(estT6.totalMinutos).toBe(43.75);
   });
 
   it("frees bay capacity and promotes the first queued vehicle (FIFO) when a washing vehicle is cancelled", () => {
@@ -144,15 +154,15 @@ describe("Wait-time estimation model (concurrent capacity & progressive release)
     turnos[1].estado = "cancelado";
 
     const norm = obtenerColaNormalizada(turnos, 4);
-    assert.equal(norm.turnosParaPromoverALavado.length, 1);
-    assert.equal(norm.turnosParaPromoverALavado[0].id, "5");
+    expect(norm.turnosParaPromoverALavado).toHaveLength(1);
+    expect(norm.turnosParaPromoverALavado[0].id).toBe("5");
 
     const estT5 = calcularEstimacionParaTurno(turnos[4], turnos, 4, 35);
     const estT6 = calcularEstimacionParaTurno(turnos[5], turnos, 4, 35);
-    assert.equal(estT5.estadoEfectivo, "lavado");
-    assert.equal(estT5.esperaMinutos, 0);
-    assert.equal(estT6.posicionEnCola, 1);
-    assert.equal(estT6.esperaMinutos, 8.75);
+    expect(estT5.estadoEfectivo).toBe("lavado");
+    expect(estT5.esperaMinutos).toBe(0);
+    expect(estT6.posicionEnCola).toBe(1);
+    expect(estT6.esperaMinutos).toBe(8.75);
   });
 
   it("recalculates estimates dynamically when average wash time or bay capacity changes", () => {
@@ -166,12 +176,12 @@ describe("Wait-time estimation model (concurrent capacity & progressive release)
 
     // 40 min average with 4 bays -> 10 min release interval
     const resGeneral = calcularEstimacionGeneralLavadero(turnos, 4, 40);
-    assert.equal(resGeneral.intervaloLiberacion, 10);
-    assert.equal(resGeneral.esperaMinutos, 20);
-    assert.equal(resGeneral.totalMinutos, 60);
+    expect(resGeneral.intervaloLiberacion).toBe(10);
+    expect(resGeneral.esperaMinutos).toBe(20);
+    expect(resGeneral.totalMinutos).toBe(60);
 
     const estT5 = calcularEstimacionParaTurno(turnos[4], turnos, 4, 40);
-    assert.equal(estT5.esperaMinutos, 10);
-    assert.equal(estT5.totalMinutos, 50);
+    expect(estT5.esperaMinutos).toBe(10);
+    expect(estT5.totalMinutos).toBe(50);
   });
 });
